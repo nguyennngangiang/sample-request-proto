@@ -1,0 +1,71 @@
+/* Overrides cho vis-timeline — theme hợp với app (xanh #1f8f63). */
+
+.vis-timeline {
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-family: inherit;
+}
+
+.vis-item {
+  border-radius: 7px !important;
+  border-width: 1px;
+  font-size: 12px;
+}
+
+.vis-item.vis-selected {
+  box-shadow: 0 0 0 2px rgba(31, 143, 99, 0.5);
+}
+
+/* Nội dung 2 dòng trong thanh */
+.wp-item {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  padding: 1px 2px;
+}
+.wp-code {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.wp-brand {
+  font-size: 10px;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+/* Nhãn nhóm (tên công nhân) */
+.vis-labelset .vis-label {
+  font-size: 12px;
+  color: #374151;
+}
+.vis-labelset .vis-label .vis-inner {
+  padding: 4px 8px;
+}
+
+/* Trục thời gian */
+.vis-time-axis .vis-text {
+  color: #6b7280;
+  font-size: 11px;
+}
+.vis-time-axis .vis-grid.vis-minor {
+  border-color: #f1f5f9;
+}
+.vis-time-axis .vis-grid.vis-major {
+  border-color: #e5e7eb;
+}
+
+/* Đường "hiện tại" màu đỏ */
+.vis-current-time {
+  background-color: #ef4444;
+  width: 2px;
+}
+
+/* Tooltip */
+.vis-tooltip {
+  background: #111827;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+}

@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #f4f7f8;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  color: #131a1f;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #a89f91;
+}
+
+/* antd Table: overdue row tint */
+.sr-row-overdue > td {
+  background: #fef2f2 !important;
+}

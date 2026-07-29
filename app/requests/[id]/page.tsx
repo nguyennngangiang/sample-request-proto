@@ -245,7 +245,7 @@ export default function RequestDetail() {
   const stageIdx = STATUS_ORDER.indexOf(status);
   // Stage "Waiting …" tô đầy khi đã đi QUA nó; các mốc (Ready to Sew / In Sewing / Done)
   // tô đầy ngay khi request đang ở đó.
-  const MILESTONES: RequestStatus[] = ['Ready to Sew', 'In Sewing', 'Done'];
+  const MILESTONES: RequestStatus[] = ['Ready to Sew', 'In Sewing', 'Sewing Done', 'Completed'];
   const reached = (label: RequestStatus) => {
     const i = STATUS_ORDER.indexOf(label);
     return i < stageIdx || (i === stageIdx && MILESTONES.includes(label));
@@ -258,7 +258,8 @@ export default function RequestDetail() {
     { label: 'Waiting Pattern', show: hasPattern, done: !!basicReq.patternUploaded },
     { label: 'Ready to Sew', show: !!hasSample, done: false },
     { label: 'In Sewing', show: !!hasSample, done: false },
-    { label: 'Done', show: true, done: false },
+    { label: 'Sewing Done', show: !!hasSample, done: false },
+    { label: 'Completed', show: true, done: false },
   ];
   // Stage đã đi qua thì luôn tính là xong, kể cả khi điều kiện riêng của nó chưa thoả
   // (request đã In Sewing thì Waiting Fabric/Trim đương nhiên đã qua).

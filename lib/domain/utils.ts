@@ -19,20 +19,30 @@ export const etaReached = (iso: string): boolean => {
   return new Date(iso + 'T00:00:00').getTime() <= TODAY.getTime();
 };
 
-// Thứ tự luồng việc — dùng để sort cột Status và tính progress dots.
+/**
+ * Thứ tự LUỒNG VIỆC — dùng để sort cột Status, dựng bộ lọc và tính progress dots.
+ * Khác với thứ tự khai báo trong union `RequestStatus`: 'Waiting SMV' phải nằm sớm
+ * (giữa Fabric/Trim và Pattern) vì chỉ số trong danh sách này quyết định stage nào
+ * đã đi qua — để nó ở cuối sẽ khiến request đang chờ SMV bị coi là đã may xong.
+ */
 export const STATUS_ORDER: RequestStatus[] = [
-  'Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew', 'In Sewing', 'Done',
+  'Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew', 'In Sewing', 'Sewing Done', 'Completed',
 ];
 
+/** Đã xong khâu may / đã hoàn tất thì không còn tính trễ hạn. */
+export const FINISHED_STATUSES: RequestStatus[] = ['Sewing Done', 'Completed'];
+
 /**
- * Stage hiện tại của request. Hai stage cuối lấy từ ngày thực tế do Sample Manager
+ * Stage hiện tại của request. Các stage cuối lấy từ ngày thực tế do Sample Manager
  * nhập ở Manager Input (`sampleManagerInput`) — nhập ngày là stage tự nhảy:
- *   - có Actual Sample Finish Date  → Done
+ *   - có Actual Sample Finish Date (đã tới ngày) → Sewing Done
  *   - có Actual Sample Sewing Date (đã tới ngày) → In Sewing
+ * 'Completed' chưa có nguồn dữ liệu nào sinh ra: nó có trong danh sách/bộ lọc nhưng
+ * phải chờ định nghĩa "hoàn tất" (nghiệm thu? giao buyer?) mới tính được.
  */
 export const computeStatus = (r: SampleRequest): RequestStatus => {
   const si = r.sampleManagerInput;
-  if (si?.actualSampleFinishDate && etaReached(si.actualSampleFinishDate)) return 'Done';
+  if (si?.actualSampleFinishDate && etaReached(si.actualSampleFinishDate)) return 'Sewing Done';
   if (si?.actualSampleSewingDate && etaReached(si.actualSampleSewingDate)) return 'In Sewing';
   if (!etaReached(r.fabricEta) || !etaReached(r.trimEta)) return 'Waiting Fabric/Trim';
   if (r.smvRequested && !r.smvUploaded && !r.patternUploaded) return 'Waiting SMV';
@@ -40,9 +50,8 @@ export const computeStatus = (r: SampleRequest): RequestStatus => {
   return 'Ready to Sew';
 };
 
-/** Đã sẵn sàng may / đang may xong thì không tính trễ nữa. */
 export const isOverdue = (r: SampleRequest, status: RequestStatus): boolean => {
-  if (status === 'Ready to Sew' || status === 'Done') return false;
+  if (status === 'Ready to Sew' || FINISHED_STATUSES.includes(status)) return false;
   return new Date(r.buyerDate + 'T00:00:00').getTime() < TODAY.getTime();
 };
 

@@ -5,7 +5,7 @@ import type { ColumnsType } from 'antd/es/table';
 import type { TableProps } from 'antd';
 import { textSearch, valueFilter, distinct, sortText, sortDate } from '@/components/tableFilters';
 import { SampleRequest, RequestStatus } from '@/lib/domain/types';
-import { computeStatus, formatShort, getStatusColor, STATUS_ORDER, TODAY } from '@/lib/domain/utils';
+import { computeStatus, formatShort, getStatusColor, STATUS_ORDER, FINISHED_STATUSES, TODAY } from '@/lib/domain/utils';
 import { deptOf } from '@/lib/domain/permissions';
 import type { Role } from '@/lib/domain/session';
 import { useI18n } from '@/lib/i18n/context';
@@ -56,7 +56,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
   const rows: Row[] = requests.map((r) => {
     const status = computeStatus(r);
     // Overdue tính theo Internal Requested Date (cột Due mới). Sẵn sàng may hoặc đã xong thì không tính trễ.
-    const done = status === 'Ready to Sew' || status === 'Done';
+    const done = status === 'Ready to Sew' || FINISHED_STATUSES.includes(status);
     const overdue = !done && ts(r.internalDate) > 0 && ts(r.internalDate) < TODAY.getTime();
     return { ...r, status, overdue };
   });

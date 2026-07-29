@@ -1,14 +1,14 @@
 import { WorkerZone } from './workProgress';
 
-// 6 stage của một request, đúng thứ tự luồng việc (dùng cho cả cột Status,
-// bộ lọc, và dãy progress dots ở trang chi tiết).
+// Thứ tự quan trọng: đây là danh sách trạng thái chuẩn (canonical order).
 export type RequestStatus =
   | 'Waiting Fabric/Trim'
-  | 'Waiting SMV'
   | 'Waiting Pattern'
   | 'Ready to Sew'
   | 'In Sewing'
-  | 'Done';
+  | 'Sewing Done'
+  | 'Completed'
+  | 'Waiting SMV';
 
 export interface SampleRequest {
   id: string;

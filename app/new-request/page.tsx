@@ -35,6 +35,21 @@ const SECTIONS = [
   { id: 'additional', label: 'Additional Info' },
 ];
 
+// Alphabetical, but keep given sentinel values pinned at the end.
+const alphaSentinelLast = (list: string[], last: string[] = []) => {
+  const rest = list.filter((x) => !last.includes(x)).sort((a, b) => a.localeCompare(b));
+  const tail = last.filter((x) => list.includes(x));
+  return [...rest, ...tail];
+};
+
+// Keep non-SUB (YIC/local) rooms first in their original order, then SUB rooms
+// alphabetical with "SUB Other" pinned last.
+const sortSampleRooms = (rooms: string[]) => {
+  const head = rooms.filter((r) => !r.startsWith('SUB'));
+  const sub = alphaSentinelLast(rooms.filter((r) => r.startsWith('SUB')), ['SUB Other']);
+  return [...head, ...sub];
+};
+
 function SectionNav() {
   const [active, setActive] = useState('information');
 
@@ -113,6 +128,7 @@ function NewRequestForm() {
   const [colorRows, setColorRows] = useState([{ id: '1', color: '', size: '', qty: '' }]);
   const [techpack, setTechpack] = useState('');
   const [pattern, setPattern] = useState<string[]>([]);
+  const [patternScope, setPatternScope] = useState<string[]>([]);
   const [fabricEta, setFabricEta] = useState('');
   const [trimEta, setTrimEta] = useState('');
   const [originalSample, setOriginalSample] = useState(false);
@@ -120,13 +136,24 @@ function NewRequestForm() {
   const [buyerDate, setBuyerDate] = useState('');
   const [internalDate, setInternalDate] = useState('');
   const [merRemark, setMerRemark] = useState('');
+  const [smvRemark, setSmvRemark] = useState('');
+  const [patternRemark, setPatternRemark] = useState('');
+  const [sampleRemark, setSampleRemark] = useState('');
   const [sampleRoom, setSampleRoom] = useState('');
+  const [requestCost, setRequestCost] = useState('');
+  const [requestCurrency, setRequestCurrency] = useState('VND');
   const [customBrand, setCustomBrand] = useState('');
   const [customSubcon, setCustomSubcon] = useState('');
   const [originalSampleEta, setOriginalSampleEta] = useState('');
 
   const subCategoryOptions = SUB_CATEGORY_MAP[mainCategory] || [];
   const isOtherCategory = mainCategory === 'Others';
+
+  // Season được lưu dạng chuỗi ghép "26SS"; tách ra năm (2 số) + kỳ (SS/FW) cho 2 control.
+  const seasonYear = season.replace(/\D/g, '').slice(0, 2);
+  const seasonTerm = /FW$/i.test(season) ? 'FW' : /SS$/i.test(season) ? 'SS' : undefined;
+  const setSeasonYear = (y: string) => setSeason(`${y.replace(/\D/g, '').slice(0, 2)}${seasonTerm ?? ''}`);
+  const setSeasonTerm = (tm: string) => setSeason(`${seasonYear}${tm}`);
 
   // Thông tin lấy từ hồ sơ người dùng (tạm fake — sau này đọc từ profile thật).
   // Hiển thị ở mục Additional Info nhưng khoá (disabled) khi tạo request.
@@ -170,13 +197,7 @@ function NewRequestForm() {
     setGarmentType(r.garmentType || '');
     setRequestScope(r.requestScope || []);
     const brandVal = r.brand || '';
-    if (brandVal && !BRANDS.includes(brandVal)) {
-      setBrand('OTHER');
-      setCustomBrand(brandVal);
-    } else {
-      setBrand(brandVal);
-      setCustomBrand('');
-    }
+    setBrand(brandVal);
     setSeason(r.season || '');
     setStyleNo(r.styleNo || '');
     setMainCategory(r.mainCategory || '');
@@ -188,8 +209,9 @@ function NewRequestForm() {
         ? r.colorMatrix.map((c: any, i: number) => ({ id: String(i + 1), color: c.color, size: c.size, qty: String(c.qty) }))
         : [{ id: '1', color: '', size: '', qty: '' }]
     );
-    setTechpack(r.techpack || '');
+    setTechpack(r.techpack && dayjs(r.techpack).isValid() ? r.techpack : '');
     setPattern(r.pattern || []);
+    setPatternScope(r.patternScope || []);
     setFabricEta(r.fabricEta || '');
     setTrimEta(r.trimEta || '');
     setOriginalSample(!!r.originalSample);
@@ -199,6 +221,9 @@ function NewRequestForm() {
     setInternalDate(r.internalDate || '');
     // `r.remark` là tên trường cũ — vẫn đọc để record tạo trước đây không mất ghi chú.
     setMerRemark(r.merRemark || r.remark || '');
+    setSmvRemark(r.smvRemark || '');
+    setPatternRemark(r.patternRemark || '');
+    setSampleRemark(r.sampleRemark || '');
     const roomVal = r.sampleRoom || '';
     const isSubcon = roomVal && (roomVal.startsWith('SUB') || SAMPLE_ROOMS.some(sr => sr.startsWith('SUB')));
     if (isSubcon && !SAMPLE_ROOMS.includes(roomVal)) {
@@ -208,6 +233,8 @@ function NewRequestForm() {
       setSampleRoom(roomVal);
       setCustomSubcon('');
     }
+    setRequestCost(r.requestCost || '');
+    setRequestCurrency(r.requestCurrency || 'VND');
   };
 
   const handleSaveDraft = () => message.info('Draft saved');
@@ -223,8 +250,8 @@ function NewRequestForm() {
     smvUploaded: false,
     patternAssigned: requestScope.includes('Pattern'),
     patternUploaded: false,
-    garmentType, pattern, originalSample, originalSampleEta, files, internalDate, requestScope,
-    merRemark,
+    garmentType, pattern, patternScope, originalSample, originalSampleEta, files, internalDate, requestScope,
+    merRemark, smvRemark, patternRemark, sampleRemark, requestCost, requestCurrency,
     mainCategory, subCategory, constructionType, code: codeDisplay, sampleTypes,
     colorMatrix: colorRows.map((r) => ({ color: r.color, size: r.size, qty: Number(r.qty) || 0 })),
   });
@@ -289,48 +316,63 @@ function NewRequestForm() {
             {requestScope.includes('Sample') && (
               <>
                 <Field label="Sample room" required>
-                  <Select value={sampleRoom || undefined} onChange={setSampleRoom} placeholder="Select sample room…" style={{ width: '100%', maxWidth: 440 }}
-                    options={SAMPLE_ROOMS.map((r) => ({ label: r, value: r }))} />
+                  <Select showSearch value={sampleRoom || undefined} onChange={setSampleRoom} placeholder="Select sample room…" style={{ width: '100%', maxWidth: 440 }}
+                    options={sortSampleRooms(SAMPLE_ROOMS).map((r) => ({ label: r, value: r }))} />
                 </Field>
                 {(sampleRoom && sampleRoom === 'SUB Other') && (
                   <Field label="Subcon name" required>
                     <Input value={customSubcon} onChange={(e) => setCustomSubcon(e.target.value)} placeholder="Enter subcon name…" style={{ width: '100%', maxWidth: 440 }} />
                   </Field>
                 )}
+                <Field label="Request cost">
+                  <Space.Compact style={{ width: '100%', maxWidth: 440 }}>
+                    <Select showSearch value={requestCurrency} onChange={setRequestCurrency} style={{ width: 110 }}
+                      options={[
+                        { label: 'KRW', value: 'KRW' },
+                        { label: 'VND', value: 'VND' },
+                        { label: 'USD', value: 'USD' },
+                      ]} />
+                    <Input value={requestCost} onChange={(e) => setRequestCost(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="Enter price…" inputMode="decimal" />
+                  </Space.Compact>
+                </Field>
               </>
             )}
             <Field label="Brand" required>
               <Select showSearch value={brand || undefined} onChange={setBrand} placeholder="Select brand…" style={{ width: '100%', maxWidth: 440 }}
-                options={BRANDS.map((b) => ({ label: b, value: b }))} />
+                options={alphaSentinelLast(BRANDS, ['OTHER']).map((b) => ({ label: b, value: b }))} />
             </Field>
             {brand === 'OTHER' && (
               <Field label="Brand name" required>
                 <Input value={customBrand} onChange={(e) => setCustomBrand(e.target.value)} placeholder="Enter brand name…" style={{ width: '100%', maxWidth: 440 }} />
               </Field>
             )}
-            <Field label="Season" required hint="For example: 26SS, 27FW">
-              <Input value={season} onChange={(e) => setSeason(e.target.value)} placeholder="26SS" style={{ width: '100%', maxWidth: 280 }} />
+            <Field label="Season" required hint="For example: 26 + SS">
+              <Space.Compact style={{ width: '100%', maxWidth: 280 }}>
+                <Input value={seasonYear} onChange={(e) => setSeasonYear(e.target.value)} placeholder="26" maxLength={2} inputMode="numeric" style={{ width: 90 }} />
+                <Select value={seasonTerm} onChange={setSeasonTerm} placeholder="SS / FW" style={{ flex: 1 }}
+                  options={[{ label: 'SS', value: 'SS' }, { label: 'FW', value: 'FW' }]} />
+              </Space.Compact>
             </Field>
             <Field label="Style No." required>
               <Input value={styleNo} onChange={(e) => setStyleNo(e.target.value)} placeholder="e.g. YIC-2607-014" style={{ width: '100%', maxWidth: 440 }} />
             </Field>
             <Field label="Main category" required>
-              <Select value={mainCategory || undefined} onChange={(v) => { setMainCategory(v); setSubCategory(''); }} placeholder="Select…" style={{ width: '100%', maxWidth: 440 }}
-                options={MAIN_CATEGORIES.map((c) => ({ label: c, value: c }))} />
+              <Select showSearch value={mainCategory || undefined} onChange={(v) => { setMainCategory(v); setSubCategory(''); }} placeholder="Select…" style={{ width: '100%', maxWidth: 440 }}
+                options={alphaSentinelLast(MAIN_CATEGORIES, ['Others']).map((c) => ({ label: c, value: c }))} />
             </Field>
             <Field label="Sub category" required>
               {isOtherCategory ? (
                 <Input value={subCategory} onChange={(e) => setSubCategory(e.target.value)} placeholder="Describe the sub category" style={{ width: '100%', maxWidth: 440 }} />
               ) : mainCategory ? (
-                <Select value={subCategory || undefined} onChange={setSubCategory} placeholder="Select…" style={{ width: '100%', maxWidth: 440 }}
-                  options={subCategoryOptions.map((s) => ({ label: s, value: s }))} />
+                <Select showSearch value={subCategory || undefined} onChange={setSubCategory} placeholder="Select…" style={{ width: '100%', maxWidth: 440 }}
+                  options={[...subCategoryOptions].sort((a, b) => a.localeCompare(b)).map((s) => ({ label: s, value: s }))} />
               ) : (
                 <span className="text-xs text-gray-500">Select a main category first.</span>
               )}
             </Field>
             <Field label="Construction type" required>
               <Select showSearch value={constructionType || undefined} onChange={setConstructionType} placeholder="Select…" style={{ width: '100%', maxWidth: 440 }}
-                options={CONSTRUCTION_TYPES.map((t) => ({ label: t, value: t }))} />
+                options={[...CONSTRUCTION_TYPES].sort((a, b) => a.localeCompare(b)).map((t) => ({ label: t, value: t }))} />
             </Field>
             <Field label="Code">
               <Space><Tag color="green" style={{ fontWeight: 700 }}>{codeDisplay}</Tag>
@@ -358,7 +400,7 @@ function NewRequestForm() {
                 {colorRows.map((row) => (
                   <Space key={row.id} align="center" style={{ width: '100%' }}>
                     <Input value={row.color} onChange={(e) => updateColorRow(row.id, 'color', e.target.value)} placeholder="e.g. Ivory" style={{ width: 180 }} />
-                    <Select value={row.size || undefined} onChange={(v) => updateColorRow(row.id, 'size', v)} placeholder="Size" style={{ width: 90 }}
+                    <Select showSearch value={row.size || undefined} onChange={(v) => updateColorRow(row.id, 'size', v)} placeholder="Size" style={{ width: 90 }}
                       options={SIZES.map((s) => ({ label: s, value: s }))} />
                     <InputNumber min={0} value={row.qty ? Number(row.qty) : null} onChange={(v) => updateColorRow(row.id, 'qty', v == null ? '' : String(v))} placeholder="Qty" style={{ width: 90 }} />
                     {colorRows.length > 1 && <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeColorRow(row.id)} />}
@@ -379,25 +421,32 @@ function NewRequestForm() {
 
           <div>
             <Field label="Techpack / Worksheet" required>
-              <Radio.Group value={techpack} onChange={(e) => setTechpack(e.target.value)}
-                options={[{ label: 'Ready', value: 'Ready' }, { label: 'Not available', value: 'Not available' }]} />
+              <DatePicker value={toDate(techpack)} onChange={(d) => setTechpack(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
             </Field>
-            <Field label="Pattern" required>
-              <Checkbox.Group value={pattern} onChange={(v) => setPattern(v as string[])}
+            <Field label="Pattern">
+              <Radio.Group value={pattern} onChange={(e) => setPattern(e.target.value)}
+                options={[{ label: 'Available', value: true }, { label: 'Not available', value: false }]} />
+            </Field>
+            <Field label="Pattern Scope" required>
+              <Checkbox.Group value={patternScope} onChange={(v) => setPatternScope(v as string[])}
                 options={PATTERN_OPTIONS.map((o) => ({ label: o, value: o }))} />
             </Field>
-            <Field label="Fabric ETA" required>
+            <Field label="Fabric Delivery Date" required>
               <DatePicker value={toDate(fabricEta)} onChange={(d) => setFabricEta(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
+              <p className="text-xs text-gray-400 italic mb-2">This is the date when the fabric is expected to be delivered to the sample room.</p>
             </Field>
-            <Field label="Trim ETA" required>
+            <Field label="Trim Delivery Date" required>
               <DatePicker value={toDate(trimEta)} onChange={(d) => setTrimEta(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
+              <p className="text-xs text-gray-400 italic mb-2">This is the date when the trim is expected to be delivered to the sample room.</p>
             </Field>
-            <Field label="Original sample">
-              <Checkbox checked={originalSample} onChange={(e) => setOriginalSample(e.target.checked)}>Available</Checkbox>
+            <Field label="Reference Sample">
+              <Radio.Group value={originalSample} onChange={(e) => setOriginalSample(e.target.value)}
+                options={[{ label: 'Available', value: true }, { label: 'Not available', value: false }]} />
             </Field>
             {originalSample && (
-              <Field label="Original sample ETA">
+              <Field label="Reference Sample Delivery Date" required>
                 <DatePicker value={toDate(originalSampleEta)} onChange={(d) => setOriginalSampleEta(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
+                <p className="text-xs text-gray-400 italic mb-2">This is the date when the reference sample is expected to be delivered to the sample room.</p>
               </Field>
             )}
             <Field label="Attach files">
@@ -439,19 +488,42 @@ function NewRequestForm() {
             <Field label="Office" hint="From your user profile.">
               <Input value={userOffice} disabled style={{ width: '100%', maxWidth: 280 }} />
             </Field>
-            <Field label="Buyer's requested date" required>
-              <DatePicker value={toDate(buyerDate)} onChange={(d) => setBuyerDate(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
-            </Field>
-            <Field label="Internal requested date" required>
+            <Field label="Delivery date to Merchandiser" required>
               <DatePicker value={toDate(internalDate)} onChange={(d) => setInternalDate(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
+              <p className="text-xs text-gray-400 italic mb-2">This is the date when the sample is expected to be delivered to the merchandiser.</p>
             </Field>
-            {/* Ghi chú duy nhất của MER. Remark riêng của Pattern/SMV/Sample do chính
-                phòng đó soạn ở trang chi tiết, MER không ghi vào. */}
-            <Field label="Remark" hint="Visible to every department (read-only for them).">
+            <Field label="Delivery date to Buyer" required>
+              <DatePicker value={toDate(buyerDate)} onChange={(d) => setBuyerDate(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
+              <p className="text-xs text-gray-400 italic mb-2">This is the date when merchandiser is expected to send the item out for delivery.</p>
+            </Field>
+            <Field label="General Remark" hint="Visible to every department (read-only for them).">
               <div style={{ maxWidth: 760 }}>
                 <RichTextEditor value={merRemark} onChange={setMerRemark} placeholder="Notes for the departments working on this request" />
               </div>
             </Field>
+            {requestScope.includes('SMV') && (
+              <Field label="Remark to SMV" hint="Specific to SMV department (read-only for other departments).">
+                <div style={{ maxWidth: 760 }}>
+                  <RichTextEditor value={smvRemark} onChange={setSmvRemark} placeholder="Notes for the SMV department" />
+                </div>
+              </Field>
+            )}
+            {requestScope.includes('Pattern') && (
+              <Field label="Remark to Pattern" hint="Specific to Pattern department (read-only for other departments).">
+                <div style={{ maxWidth: 760 }}>
+                  <RichTextEditor value={patternRemark} onChange={setPatternRemark} placeholder="Notes for the Pattern department" />
+                </div>
+              </Field>
+            )}
+            {requestScope.includes('Sample') && (
+              <Field label="Remark to Sample" hint="Specific to Sample department (read-only for other departments).">
+                <div style={{ maxWidth: 760 }}>
+                  <RichTextEditor value={sampleRemark} onChange={setSampleRemark} placeholder="Notes for the Sample department" />
+                </div>
+              </Field>
+            )}
+
+
           </div>
         </Card>
 

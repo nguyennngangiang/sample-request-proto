@@ -49,11 +49,12 @@ export const isOverdue = (r: SampleRequest, status: RequestStatus): boolean => {
 export const getStatusColor = (status: RequestStatus): { dot: string; bg: string; text: string } => {
   const colors: Record<RequestStatus, { dot: string; bg: string; text: string }> = {
     'Waiting Fabric/Trim': { dot: '#c98a2e', bg: '#faf3e6', text: '#8a5f16' },
-    'Waiting SMV': { dot: '#3f6fb0', bg: '#eaf1fa', text: '#2c4c78' },
     'Waiting Pattern': { dot: '#7d5ba6', bg: '#f2eef8', text: '#553b78' },
     'Ready to Sew': { dot: '#1f8f63', bg: '#e9f6ef', text: '#1a6b4b' },
-    'In Sewing': { dot: '#2c7a86', bg: '#e7f2f4', text: '#1f5b64' },
-    'Done': { dot: '#4b5560', bg: '#eef1f3', text: '#374151' },
+    'In Sewing': { dot: '#8f1f80', bg: '#e9f6ef', text: '#1a6b4b' },
+    'Sewing Done': { dot: '#fffc33', bg: '#e9f6ef', text: '#1a6b4b' },
+    'Completed': { dot: '#a6e5fc', bg: '#e9f6ef', text: '#1a6b4b' },
+    'Waiting SMV': { dot: '#072f66', bg: '#eaf1fa', text: '#2c4c78' },
   };
   return colors[status];
 };

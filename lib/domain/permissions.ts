@@ -9,15 +9,20 @@ export type Action =
   | 'uploadPatternFile'
   | 'editSmv'
   | 'uploadSmvFile'
-  | 'assignSample';
+  | 'assignSample'
+  // Remark theo phòng: manager VÀ staff được assign đều soạn được (khác với
+  // editPattern/editSmv/assignSample vốn chỉ dành cho manager).
+  | 'editPatternRemark'
+  | 'editSmvRemark'
+  | 'editSampleRemark';
 
 const CAPS: Record<Role, Action[]> = {
   'mer': ['create', 'editBasic', 'deleteRequest'],
-  'pattern-manager': ['editPattern', 'uploadPatternFile'],
-  'pattern-staff': ['uploadPatternFile'],
-  'smv-manager': ['editSmv', 'uploadSmvFile'],
-  'smv-staff': ['uploadSmvFile'],
-  'sample-manager': ['assignSample'],
+  'pattern-manager': ['editPattern', 'uploadPatternFile', 'editPatternRemark'],
+  'pattern-staff': ['uploadPatternFile', 'editPatternRemark'],
+  'smv-manager': ['editSmv', 'uploadSmvFile', 'editSmvRemark'],
+  'smv-staff': ['uploadSmvFile', 'editSmvRemark'],
+  'sample-manager': ['assignSample', 'editSampleRemark'],
 };
 
 export function can(role: Role, action: Action): boolean {
@@ -48,6 +53,15 @@ export function isAssignedTo(r: SampleRequest, dept: Dept, person: string): bool
     return allMakers.includes(person);
   }
   return false;
+}
+
+// Request có "thuộc về" người đang đăng nhập không (mer: inCharge; manager: thuộc phòng;
+// staff: được giao). Dùng để cho phép SỬA — xem thì ai cũng xem được.
+export function ownsRequest(session: Session, r: SampleRequest): boolean {
+  const dept = deptOf(session.role);
+  if (session.role === 'mer') return r.inCharge === session.identity;
+  if (session.role.endsWith('manager')) return inScope(r, dept);
+  return inScope(r, dept) && isAssignedTo(r, dept, session.identity);
 }
 
 export type ViewKey = 'public' | 'my';

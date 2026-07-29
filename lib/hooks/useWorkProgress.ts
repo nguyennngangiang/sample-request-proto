@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { WorkProgressData } from './types';
-import { getSampleWorkProgress } from './sampleData';
+import { WorkProgressData } from '../domain/workProgress';
+import { getSampleWorkProgress } from '../mock/workProgress';
+import { DB_KEYS, WORKPROGRESS_CHANGED, dbRead, dbWrite } from '../db';
 
-// localStorage-backed store cho Work Progress Timeline (fake-data backend).
-const KEY = 'wp:data:v1';
-const CHANGED_EVENT = 'wp-changed';
+// Work Progress Timeline dùng chung "DB ảo" trong localStorage (khoá db:workProgress).
+// Hook đồng bộ (đọc thẳng localStorage); lib/api cũng phục vụ cùng khoá này.
+const KEY = DB_KEYS.workProgress;
+const CHANGED_EVENT = WORKPROGRESS_CHANGED;
 
 function isValid(d: unknown): d is WorkProgressData {
   return !!d && Array.isArray((d as WorkProgressData).workers) && Array.isArray((d as WorkProgressData).tasks);
@@ -14,28 +16,15 @@ function isValid(d: unknown): d is WorkProgressData {
 
 export function loadWorkProgress(): WorkProgressData {
   if (typeof window === 'undefined') return getSampleWorkProgress();
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (isValid(parsed)) return parsed;
-    }
-  } catch {
-    // ignore & re-seed
-  }
+  const parsed = dbRead<WorkProgressData | null>(KEY, null);
+  if (isValid(parsed)) return parsed;
   const seed = getSampleWorkProgress();
   saveWorkProgress(seed);
   return seed;
 }
 
 export function saveWorkProgress(data: WorkProgressData) {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(data));
-    window.dispatchEvent(new Event(CHANGED_EVENT));
-  } catch {
-    // ignore
-  }
+  dbWrite(KEY, data, CHANGED_EVENT);
 }
 
 export function resetWorkProgress(): WorkProgressData {

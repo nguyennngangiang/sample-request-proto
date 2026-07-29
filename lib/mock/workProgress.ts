@@ -1,5 +1,6 @@
-import { SAMPLE_REQUESTS } from '../data';
-import { WorkProgressData, WorkTask, Worker } from './types';
+// Dữ liệu ảo (seed) cho Work Progress Timeline (Gantt công nhân xưởng mẫu).
+import { SAMPLE_REQUESTS } from './requests';
+import { WorkProgressData, WorkTask, Worker, WORKER_ZONES } from '../domain/workProgress';
 
 // 50 công nhân xưởng (pool riêng — KHÔNG dùng cho đăng nhập).
 export const SAMPLE_WORKERS: string[] = [
@@ -31,7 +32,12 @@ function at(dayOffset: number, hh: number, mm = 0): string {
 }
 
 export function getSampleWorkProgress(): WorkProgressData {
-  const workers: Worker[] = SAMPLE_WORKERS.map((name, i) => ({ id: `w${i + 1}`, name }));
+  // Chia đều 50 công nhân vào 3 khu theo chỉ số (deterministic).
+  const workers: Worker[] = SAMPLE_WORKERS.map((name, i) => ({
+    id: `w${i + 1}`,
+    name,
+    zone: WORKER_ZONES[i % WORKER_ZONES.length].key,
+  }));
 
   const tasks: WorkTask[] = [];
   let seq = 0;

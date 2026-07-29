@@ -1,12 +1,3 @@
-import {
-  MERCHANDISERS,
-  PATTERN_STAFF,
-  PATTERN_MANAGERS,
-  SMV_STAFF,
-  SMV_MANAGERS,
-  SAMPLE_MANAGERS,
-} from './data';
-
 export type Role =
   | 'mer'
   | 'pattern-manager'
@@ -49,18 +40,6 @@ export const ROLE_LABEL: Record<Role, string> = {
   'smv-staff': 'SMV · Staff',
   'sample-manager': 'Sample · Manager',
 };
-
-// Danh sách tên có thể "đăng nhập" theo từng role (pool riêng mỗi phòng).
-export function identityOptions(role: Role): string[] {
-  switch (role) {
-    case 'mer': return MERCHANDISERS;
-    case 'pattern-manager': return PATTERN_MANAGERS;
-    case 'pattern-staff': return PATTERN_STAFF;
-    case 'smv-manager': return SMV_MANAGERS;
-    case 'smv-staff': return SMV_STAFF;
-    case 'sample-manager': return SAMPLE_MANAGERS;
-  }
-}
 
 export function parseSession(raw: string | null): Session | null {
   if (!raw) return null;

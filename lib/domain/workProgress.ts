@@ -1,8 +1,21 @@
-// Domain types for the Work Progress Timeline (Gantt of sample-making workers).
+// Domain types + màu brand cho Work Progress Timeline (Gantt of sample-making workers).
+
+// Khu/xưởng của công nhân. Mỗi Sample Manager phụ trách đúng 1 khu và chỉ thấy công nhân khu đó.
+export type WorkerZone = 'one' | 'ha-nam' | 'linh-dam';
+
+export const WORKER_ZONES: { key: WorkerZone; label: string }[] = [
+  { key: 'one', label: 'One' },
+  { key: 'ha-nam', label: 'Hà Nam' },
+  { key: 'linh-dam', label: 'Linh Đàm' },
+];
+
+export const zoneLabel = (z: WorkerZone): string =>
+  WORKER_ZONES.find((w) => w.key === z)?.label ?? z;
 
 export interface Worker {
   id: string;
   name: string;
+  zone: WorkerZone;
 }
 
 export interface WorkTask {
@@ -27,7 +40,7 @@ export interface BrandColor {
   border: string;
 }
 
-// Brand → bar color. Keys are the brand names used in lib/data.ts (SAMPLE_REQUESTS).
+// Brand → bar color. Keys are the brand names used in lib/mock/requests.ts (SAMPLE_REQUESTS).
 export const BRAND_COLORS: Record<string, BrandColor> = {
   VUORI: { label: 'VUORI', color: '#5b8a67', border: '#4d7657' },
   DESCENTE: { label: 'DESCENTE', color: '#2f6f9f', border: '#265a82' },

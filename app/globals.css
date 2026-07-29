@@ -27,3 +27,98 @@ textarea::placeholder {
 .sr-row-overdue > td {
   background: #fef2f2 !important;
 }
+
+/* ---- Rich text (TipTap): dùng chung cho editor (.ProseMirror) và chỗ hiển thị (.rich-html) ----
+   Tailwind preflight reset hết margin/list-style nên phải khai báo lại, nếu không
+   bảng sẽ mất viền và list mất bullet. */
+.rich-html :where(p, ul, ol, blockquote, pre, table, h1, h2, h3) {
+  margin: 0 0 0.6em;
+}
+.rich-html :where(p, ul, ol, blockquote, pre, table, h1, h2, h3):last-child {
+  margin-bottom: 0;
+}
+.rich-html h1 { font-size: 1.35em; font-weight: 700; line-height: 1.3; }
+.rich-html h2 { font-size: 1.18em; font-weight: 700; line-height: 1.3; }
+.rich-html h3 { font-size: 1.05em; font-weight: 600; line-height: 1.35; }
+.rich-html ul { list-style: disc; padding-left: 1.35em; }
+.rich-html ol { list-style: decimal; padding-left: 1.35em; }
+.rich-html li { margin: 0.15em 0; }
+.rich-html li > p { margin: 0; }
+.rich-html a { color: #3f6fb0; text-decoration: underline; }
+.rich-html strong { font-weight: 600; }
+.rich-html blockquote {
+  border-left: 3px solid #d7dee2;
+  padding-left: 0.85em;
+  color: #4b5560;
+}
+.rich-html pre {
+  background: #f4f7f8;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  font-size: 0.9em;
+}
+.rich-html code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.rich-html hr { border: none; border-top: 1px solid #e5e7eb; margin: 1em 0; }
+
+/* Bảng */
+.rich-html table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  overflow: hidden;
+}
+.rich-html th,
+.rich-html td {
+  border: 1px solid #d7dee2;
+  padding: 6px 8px;
+  vertical-align: top;
+  position: relative;
+  min-width: 1em;
+}
+.rich-html th {
+  background: #f4f7f8;
+  font-weight: 600;
+  text-align: left;
+}
+.rich-html .tableWrapper {
+  overflow-x: auto;
+}
+
+/* Chỉ áp dụng khi đang soạn thảo: resize cột + ô đang chọn */
+.rich-html .ProseMirror-focused,
+.rich-html .ProseMirror {
+  outline: none;
+}
+.rich-html .selectedCell:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(63, 111, 176, 0.12);
+  pointer-events: none;
+}
+.rich-html .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background: #3f6fb0;
+  pointer-events: none;
+}
+.rich-html.ProseMirror,
+.rich-html .ProseMirror {
+  white-space: pre-wrap;
+}
+.rich-html .resize-cursor {
+  cursor: col-resize;
+}
+/* Placeholder của TipTap */
+.rich-html p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: #a89f91;
+}

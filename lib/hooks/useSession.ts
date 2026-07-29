@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Session, STORAGE_KEY, parseSession } from './session';
+import { Session, STORAGE_KEY, parseSession } from '../domain/session';
 
 /**
  * Reads the login session from localStorage (client only).

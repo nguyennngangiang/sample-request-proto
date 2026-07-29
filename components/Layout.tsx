@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import { useSession } from '@/lib/useSession';
+import { useSession } from '@/lib/hooks/useSession';
 
 interface LayoutProps {
   children: React.ReactNode;

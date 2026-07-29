@@ -16,6 +16,10 @@
 # misc
 .DS_Store
 *.pem
+tsconfig.tsbuildinfo
+
+# chỉ dùng yarn — không commit lockfile của npm
+package-lock.json
 
 # debug
 npm-debug.log*

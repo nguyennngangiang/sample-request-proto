@@ -4,13 +4,15 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Badge, Button, Popover, List, Empty, Space } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
-import { Session } from '@/lib/session';
-import { useAllRequests } from '@/lib/requestStore';
-import { buildNotifications, useConfirmedIds, confirmNotif } from '@/lib/notifications';
-import { formatShort } from '@/lib/utils';
+import { Session } from '@/lib/domain/session';
+import { useAllRequests } from '@/lib/hooks/useRequests';
+import { buildNotifications, useConfirmedIds, confirmNotif } from '@/lib/domain/notifications';
+import { formatShort } from '@/lib/domain/utils';
+import { useI18n } from '@/lib/i18n/context';
 
-const NotificationBell = ({ session }: { session: Session }) => {
+const NotificationBell = ({ session, canConfirm = false }: { session: Session; canConfirm?: boolean }) => {
   const router = useRouter();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const all = useAllRequests();
   const confirmed = useConfirmedIds();
@@ -20,7 +22,7 @@ const NotificationBell = ({ session }: { session: Session }) => {
   const content = (
     <div style={{ width: 340, maxHeight: 420, overflowY: 'auto' }}>
       {active.length === 0 ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có thông báo" style={{ margin: '16px 0' }} />
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('notif.none')} style={{ margin: '16px 0' }} />
       ) : (
         <List
           size="small"
@@ -32,23 +34,26 @@ const NotificationBell = ({ session }: { session: Session }) => {
                 <span className="text-gray-400"> · {n.brand}</span>
               </div>
               <div className="text-xs text-gray-600 mt-0.5 mb-2">
-                Còn <span className="font-semibold text-amber-600">{n.days} ngày</span> nữa hàng về ({formatShort(n.fabricEta)}). Bạn có chắc hàng về đúng hạn không?
+                {t('notif.message', { days: n.days, date: formatShort(n.fabricEta) })}
               </div>
-              <Space size="small">
-                <Button size="small" type="primary" ghost onClick={() => confirmNotif(n.requestId)}>
-                  Confirm
-                </Button>
-                <Button
-                  size="small"
-                  danger
-                  onClick={() => {
-                    setOpen(false);
-                    router.push('/new-request?id=' + n.requestId);
-                  }}
-                >
-                  Not confirm
-                </Button>
-              </Space>
+              {/* Chỉ người có quyền (Merchandiser) mới thấy nút xác nhận / không xác nhận. */}
+              {canConfirm && (
+                <Space size="small">
+                  <Button size="small" type="primary" ghost onClick={() => confirmNotif(n.requestId)}>
+                    {t('notif.confirm')}
+                  </Button>
+                  <Button
+                    size="small"
+                    danger
+                    onClick={() => {
+                      setOpen(false);
+                      router.push('/new-request?id=' + n.requestId);
+                    }}
+                  >
+                    {t('notif.notConfirm')}
+                  </Button>
+                </Space>
+              )}
             </List.Item>
           )}
         />
@@ -59,7 +64,7 @@ const NotificationBell = ({ session }: { session: Session }) => {
   return (
     <Popover
       content={content}
-      title="Thông báo"
+      title={t('notif.title')}
       trigger="click"
       open={open}
       onOpenChange={setOpen}

@@ -4,23 +4,29 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import {
-  Card, Tabs, Timeline, Table, Tag, Descriptions, Select, Button, Upload, Popconfirm, Space, Modal, DatePicker,
+  Card, Tabs, Timeline, Table, Tag, Descriptions, Select, Button, Upload, Popconfirm, Space, Modal, DatePicker, InputNumber, TimePicker,
 } from 'antd';
 import { EditOutlined, DeleteOutlined, ArrowLeftOutlined, DownloadOutlined, InboxOutlined, UserAddOutlined, PaperClipOutlined, CopyOutlined } from '@ant-design/icons';
 import Layout from '@/components/Layout';
-import { computeStatus, formatShort, formatFull, getStatusColor, etaReached } from '@/lib/utils';
-import { DetailedRequest, ActivityEvent, SampleRequest } from '@/lib/types';
-import {
-  PATTERN_STAFF, PATTERN_MANAGERS, SMV_STAFF, SMV_MANAGERS, SAMPLE_STAFF, SAMPLE_MANAGERS,
-} from '@/lib/data';
-import { useSession } from '@/lib/useSession';
-import { useRequest, saveRequest, deleteRequest, createRequest } from '@/lib/requestStore';
-import { can } from '@/lib/permissions';
+import RichTextEditor from '@/components/RichTextEditor';
+import RichTextView from '@/components/RichTextView';
+import { computeStatus, formatShort, formatFull, getStatusColor, etaReached } from '@/lib/domain/utils';
+import { DetailedRequest, ActivityEvent, SampleRequest, SampleManagerInput, SamplePriority } from '@/lib/domain/types';
+import { computeSampleCalc } from '@/lib/domain/sampleCalc';
+import { useSession } from '@/lib/hooks/useSession';
+import { useRequest } from '@/lib/hooks/useRequests';
+import { updateRequest as saveRequest, deleteRequest, getPeoplePools, type PeoplePools } from '@/lib/api';
+import { fileDownloadUrl } from '@/lib/domain/files';
+import { can, ownsRequest } from '@/lib/domain/permissions';
+import { useI18n } from '@/lib/i18n/context';
 
 type DeptStatus = 'Not assigned' | 'Assigned' | 'Done';
 const deptStatusColor: Record<DeptStatus, string> = { 'Not assigned': 'default', 'Assigned': 'blue', 'Done': 'green' };
 const deriveStatus = (pic: string | undefined, files: string[]): DeptStatus =>
   !pic ? 'Not assigned' : (files.length > 0 ? 'Done' : 'Assigned');
+
+// Ghi chú giờ là HTML (TipTap), nhưng dữ liệu seed/record cũ có thể là text thuần.
+const asHtml = (s?: string) => (!s ? '' : /<[a-z][\s\S]*>/i.test(s) ? s : `<p>${s}</p>`);
 
 const addDays = (iso: string, n: number): string => {
   const d = new Date(iso + 'T00:00:00');
@@ -51,7 +57,9 @@ const enrichRequest = (basicReq: SampleRequest): DetailedRequest => {
     mainCategory, subCategory,
     patternType: 'Reference Pattern',
     patternMaker: basicReq.patternPic || 'Unassigned',
-    patternRemark: basicReq.patternRemark || 'No remark provided.',
+    patternRemark: basicReq.patternRemark,
+    // `remark` là tên trường cũ của ghi chú MER — vẫn đọc cho record tạo trước đây.
+    merRemark: basicReq.merRemark ?? b.remark ?? '',
     smvMaker: basicReq.smvPic || 'Unassigned',
     colorMatrix,
     activityLog: activityLog.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()),
@@ -62,9 +70,67 @@ const dotColors: Record<string, string> = { created: '#6b7680', fabric: '#c98a2e
 
 interface AssignModalState { idx: number; color: string; size: string; makers: string[]; assigned?: string; start?: string; due?: string; }
 
+// ---- Priority: switch mức độ có màu xanh→vàng→đỏ ----
+const PRIORITY_ORDER: SamplePriority[] = ['Low', 'Medium', 'High'];
+const PRIORITY_META: Record<SamplePriority, { color: string }> = {
+  Low: { color: '#1f8f63' },
+  Medium: { color: '#c98a2e' },
+  High: { color: '#b3372b' },
+};
+
+function PrioritySwitch({ value, onChange, disabled }: { value?: SamplePriority; onChange?: (v?: SamplePriority) => void; disabled?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden">
+      {PRIORITY_ORDER.map((p, i) => {
+        const meta = PRIORITY_META[p];
+        const active = value === p;
+        return (
+          <button
+            key={p}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange?.(active ? undefined : p)}
+            className="px-4 py-1.5 text-sm font-semibold transition-colors"
+            style={{
+              background: active ? meta.color : '#fff',
+              color: active ? '#fff' : '#9aa4ac',
+              borderLeft: i > 0 ? '1px solid #e5e7eb' : undefined,
+              cursor: disabled ? 'default' : 'pointer',
+            }}
+          >
+            {t('priority.' + p)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const PriorityTag = ({ value, prefix }: { value?: SamplePriority; prefix?: string }) => {
+  const { t } = useI18n();
+  if (!value) return <span className="text-gray-400">—</span>;
+  return (
+    <Tag style={{ background: PRIORITY_META[value].color, color: '#fff', border: 'none', borderRadius: 12, padding: '1px 12px', fontWeight: 600 }}>
+      {prefix ? `${prefix}: ` : ''}{t('priority.' + value)}
+    </Tag>
+  );
+};
+
+// Ô nhập trong form Manager Input: label nhỏ phía trên, control full-width.
+function MField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-gray-500">{label}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
 export default function RequestDetail() {
   const params = useParams();
   const router = useRouter();
+  const { t } = useI18n();
   const requestId = params.id as string;
 
   const { session, loaded: sessionLoaded } = useSession();
@@ -76,7 +142,16 @@ export default function RequestDetail() {
   const [smvFilesDraft, setSmvFilesDraft] = useState<string[]>([]);
   const [patternFinishDraft, setPatternFinishDraft] = useState<string | undefined>(undefined);
   const [smvFinishDraft, setSmvFinishDraft] = useState<string | undefined>(undefined);
+  const [patternPriorityDraft, setPatternPriorityDraft] = useState<SamplePriority | undefined>(undefined);
+  const [smvPriorityDraft, setSmvPriorityDraft] = useState<SamplePriority | undefined>(undefined);
+  const [patternRemarkDraft, setPatternRemarkDraft] = useState('');
+  const [smvRemarkDraft, setSmvRemarkDraft] = useState('');
+  const [sampleRemarkDraft, setSampleRemarkDraft] = useState('');
   const [assign, setAssign] = useState<AssignModalState | null>(null);
+  const [pools, setPools] = useState<PeoplePools | null>(null);
+  const [sampleInputDraft, setSampleInputDraft] = useState<SampleManagerInput>({});
+
+  useEffect(() => { getPeoplePools().then(setPools); }, []);
 
   useEffect(() => {
     if (basicReq) {
@@ -86,29 +161,36 @@ export default function RequestDetail() {
       setSmvFinishDraft(basicReq.smvFinishDate || undefined);
       setPatternFilesDraft([]);
       setSmvFilesDraft([]);
+      setPatternPriorityDraft(basicReq.patternPriority);
+      setSmvPriorityDraft(basicReq.smvPriority);
+      setPatternRemarkDraft(basicReq.patternRemark ?? '');
+      setSmvRemarkDraft(basicReq.smvRemark ?? '');
+      setSampleRemarkDraft(basicReq.sampleRemark ?? '');
+      setSampleInputDraft(basicReq.sampleManagerInput ?? {});
     }
   }, [basicReq?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!loaded || !sessionLoaded) {
-    return <Layout title="Request Details" subtitle="Sample Development"><div className="p-6" /></Layout>;
+    return <Layout title={t('detail.requestDetails')} subtitle={t('common.subtitle')}><div className="p-6" /></Layout>;
   }
 
   if (!basicReq || !session) {
     return (
-      <Layout title="Request Not Found" subtitle="Sample Development">
+      <Layout title={t('detail.requestNotFound')} subtitle={t('common.subtitle')}>
         <div className="px-2.5 py-6">
-          <p className="text-gray-600 mb-4">Request not found.</p>
-          <Button type="primary" onClick={() => router.push('/')}>Go Back</Button>
+          <p className="text-gray-600 mb-4">{t('detail.notFoundMsg')}</p>
+          <Button type="primary" onClick={() => router.push('/')}>{t('detail.goBack')}</Button>
         </div>
       </Layout>
     );
   }
 
   const role = session.role;
+  const owns = ownsRequest(session, basicReq); // chỉ chủ sở hữu mới được SỬA
   const request = enrichRequest(basicReq);
   const status = computeStatus(basicReq);
   const statusColor = getStatusColor(status);
-  const backHref = '/my-requests';
+  const backHref = '/';
 
   const hasPattern = basicReq.patternAssigned === true;
   const hasSMV = basicReq.smvRequested === true;
@@ -116,9 +198,9 @@ export default function RequestDetail() {
 
   const update = (patch: Partial<SampleRequest>) => saveRequest({ ...basicReq, ...patch });
 
-  const patternPeople = [...PATTERN_MANAGERS, ...PATTERN_STAFF];
-  const smvPeople = [...SMV_MANAGERS, ...SMV_STAFF];
-  const samplePeople = [...SAMPLE_MANAGERS, ...SAMPLE_STAFF];
+  const patternPeople = [...(pools?.patternManagers ?? []), ...(pools?.patternStaff ?? [])];
+  const smvPeople = [...(pools?.smvManagers ?? []), ...(pools?.smvStaff ?? [])];
+  const samplePeople = [...(pools?.sampleManagers ?? []), ...(pools?.sampleStaff ?? [])];
 
   const patternSaved = basicReq.patternFiles && basicReq.patternFiles.length > 0
     ? basicReq.patternFiles
@@ -132,31 +214,20 @@ export default function RequestDetail() {
 
   const savePattern = () => {
     const files = [...patternSaved, ...patternFilesDraft];
-    update({ patternPic: patternPicDraft, patternFinishDate: patternFinishDraft, patternFiles: files, patternUploaded: files.length > 0 });
+    update({ patternPic: patternPicDraft, patternFinishDate: patternFinishDraft, patternFiles: files, patternUploaded: files.length > 0, patternPriority: patternPriorityDraft, patternRemark: patternRemarkDraft });
     setPatternFilesDraft([]);
   };
   const saveSmv = () => {
     const files = [...smvSaved, ...smvFilesDraft];
-    update({ smvPic: smvPicDraft, smvFinishDate: smvFinishDraft, smvFiles: files, smvUploaded: files.length > 0 });
+    update({ smvPic: smvPicDraft, smvFinishDate: smvFinishDraft, smvFiles: files, smvUploaded: files.length > 0, smvPriority: smvPriorityDraft, smvRemark: smvRemarkDraft });
     setSmvFilesDraft([]);
   };
 
-  // Duplicate: clone the request's core info into a brand-new request, resetting all
-  // per-department progress (assignees, files, finish dates, sample assignments) so it starts fresh.
+  // Duplicate: mở màn tạo mới với thông tin điền sẵn từ request này. Người dùng có thể
+  // sửa trước khi bấm Submit để thực sự tạo request mới. Các trường tiến độ theo phòng ban
+  // (assignee, files, finish date, sample assignment) không được form prefill nên bản mới bắt đầu sạch.
   const handleDuplicate = () => {
-    const copy: any = { ...basicReq };
-    delete copy.id;
-    copy.patternPic = undefined;
-    copy.smvPic = undefined;
-    copy.patternFiles = [];
-    copy.smvFiles = [];
-    copy.patternUploaded = false;
-    copy.smvUploaded = false;
-    copy.patternFinishDate = undefined;
-    copy.smvFinishDate = undefined;
-    copy.sampleAssignments = [];
-    const newId = createRequest(copy);
-    router.push(`/requests/${newId}`);
+    router.push(`/new-request?from=${requestId}`);
   };
 
   // ---- Progress dots (no connecting lines; only in-scope stages) ----
@@ -181,7 +252,7 @@ export default function RequestDetail() {
               display: 'inline-block',
             }}
           />
-          <span className="text-xs text-center" style={{ color: s.done ? '#1a6b4b' : '#6b7680' }}>{s.label}</span>
+          <span className="text-xs text-center" style={{ color: s.done ? '#1a6b4b' : '#6b7680' }}>{t('steps.' + s.label)}</span>
         </div>
       ))}
     </div>
@@ -193,22 +264,22 @@ export default function RequestDetail() {
       {canUpload && (
         <Upload.Dragger multiple showUploadList={false} beforeUpload={(f) => { setDraft([...draft, f.name]); return false; }}>
           <p className="ant-upload-drag-icon"><InboxOutlined /></p>
-          <p className="ant-upload-text">Click or drag files here to upload</p>
-          <p className="ant-upload-hint">Multiple files supported · no size limit</p>
+          <p className="ant-upload-text">{t('detail.uploadText')}</p>
+          <p className="ant-upload-hint">{t('detail.uploadHint')}</p>
         </Upload.Dragger>
       )}
       <div className="space-y-1.5 pt-1">
-        {saved.length === 0 && draft.length === 0 && <p className="text-sm text-gray-400">Chưa có file.</p>}
+        {saved.length === 0 && draft.length === 0 && <p className="text-sm text-gray-400">{t('detail.noFile')}</p>}
         {saved.map((f, i) => (
           <div key={`s${i}`} className="flex items-center justify-between">
             <span className="text-sm text-gray-700 flex items-center gap-2"><PaperClipOutlined className="text-gray-400" />{f}</span>
-            <Button type="link" size="small" icon={<DownloadOutlined />}>Download</Button>
+            <Button type="link" size="small" icon={<DownloadOutlined />} href={fileDownloadUrl(f)} target="_blank" download>{t('common.download')}</Button>
           </div>
         ))}
         {draft.map((f, i) => (
           <div key={`d${i}`} className="flex items-center justify-between">
             <span className="text-sm text-gray-500 flex items-center gap-2"><PaperClipOutlined className="text-gray-400" />{f}</span>
-            <Tag color="gold">chưa lưu</Tag>
+            <Tag color="gold">{t('detail.unsaved')}</Tag>
           </div>
         ))}
       </div>
@@ -220,129 +291,181 @@ export default function RequestDetail() {
     <div className="space-y-4">
       <Descriptions size="small" column={2}
         items={[
-          { key: 'room', label: 'Sample Room', children: request.sampleRoom },
-          { key: 'ic', label: 'In Charge', children: request.inCharge },
-          { key: 'season', label: 'Season', children: request.season },
-          { key: 'style', label: 'Style No.', children: request.styleNo },
-          { key: 'brand', label: 'Brand', children: request.brand },
-          { key: 'main', label: 'Main Category', children: request.mainCategory },
-          { key: 'sub', label: 'Sub Category', children: request.subCategory },
-          { key: 'ct', label: 'Construction Type', children: request.constructionType || 'Not specified' },
-          { key: 'st', label: 'Sample Types', children: request.sampleTypes?.length ? <Space wrap size={[4, 4]}>{request.sampleTypes.map((t) => <Tag key={t}>{t}</Tag>)}</Space> : 'Not specified' },
-          { key: 'tp', label: 'Techpack', children: request.techpack || 'Not specified' },
-          { key: 'fab', label: 'Fabric ETA', children: formatFull(request.fabricEta) },
-          { key: 'trim', label: 'Trim ETA', children: formatFull(request.trimEta) },
-          { key: 'buyer', label: "Buyer's Requested Date", children: formatFull(request.buyerDate) },
-          { key: 'internal', label: 'Internal Requested Date', children: request.internalDate ? formatFull(request.internalDate) : 'Not specified' },
-          { key: 'form', label: 'Sample Form Type', children: request.garmentType || 'Not specified' },
-          { key: 'pat', label: 'Pattern Options', children: request.pattern?.length ? <Space wrap size={[4, 4]}>{request.pattern.map((p) => <Tag key={p} color="blue">{p}</Tag>)}</Space> : 'Not specified' },
-          { key: 'orig', label: 'Original Sample Available', children: request.originalSample ? 'Yes' : 'No' },
+          { key: 'room', label: t('detail.sampleRoom'), children: request.sampleRoom },
+          { key: 'ic', label: t('detail.inCharge'), children: request.inCharge },
+          { key: 'season', label: t('detail.season'), children: request.season },
+          { key: 'style', label: t('detail.styleNo'), children: request.styleNo },
+          { key: 'brand', label: t('detail.brand'), children: request.brand },
+          { key: 'main', label: t('detail.mainCategory'), children: request.mainCategory },
+          { key: 'sub', label: t('detail.subCategory'), children: request.subCategory },
+          { key: 'ct', label: t('detail.constructionType'), children: request.constructionType || t('common.notSpecified') },
+          { key: 'st', label: t('detail.sampleTypes'), children: request.sampleTypes?.length ? <Space wrap size={[4, 4]}>{request.sampleTypes.map((s) => <Tag key={s}>{s}</Tag>)}</Space> : t('common.notSpecified') },
+          { key: 'tp', label: t('detail.techpack'), children: request.techpack || t('common.notSpecified') },
+          { key: 'fab', label: t('detail.fabricEta'), children: formatFull(request.fabricEta) },
+          { key: 'trim', label: t('detail.trimEta'), children: formatFull(request.trimEta) },
+          { key: 'buyer', label: t('detail.buyerRequestedDate'), children: formatFull(request.buyerDate) },
+          { key: 'internal', label: t('detail.internalRequestedDate'), children: request.internalDate ? formatFull(request.internalDate) : t('common.notSpecified') },
+          { key: 'form', label: t('detail.sampleFormType'), children: request.garmentType || t('common.notSpecified') },
+          { key: 'pat', label: t('detail.patternOptions'), children: request.pattern?.length ? <Space wrap size={[4, 4]}>{request.pattern.map((p) => <Tag key={p} color="blue">{p}</Tag>)}</Space> : t('common.notSpecified') },
+          { key: 'orig', label: t('detail.originalSampleAvailable'), children: request.originalSample ? t('common.yes') : t('common.no') },
         ]}
       />
       <div>
-        <p className="text-xs font-semibold text-gray-600 mb-2">Files Uploaded</p>
+        <p className="text-xs font-semibold text-gray-600 mb-2">{t('detail.filesUploaded')}</p>
         <Table size="small" pagination={false} rowKey="_k"
           dataSource={(request.files ?? []).map((f, i) => ({ name: f, _k: i }))}
           columns={[
-            { title: 'File', dataIndex: 'name', render: (name) => <span className="flex items-center gap-2"><PaperClipOutlined className="text-gray-400" />{name}</span> },
-            { title: '', width: 120, align: 'right', render: () => <Button type="link" size="small" icon={<DownloadOutlined />}>Download</Button> },
+            { title: t('detail.fileCol'), dataIndex: 'name', render: (name) => <span className="flex items-center gap-2"><PaperClipOutlined className="text-gray-400" />{name}</span> },
+            { title: '', width: 120, align: 'right', render: (_, row) => <Button type="link" size="small" icon={<DownloadOutlined />} href={fileDownloadUrl(row.name)} target="_blank" download>{t('common.download')}</Button> },
           ]}
         />
       </div>
       {request.colorMatrix && request.colorMatrix.length > 0 && (
         <div>
-          <p className="text-xs font-semibold text-gray-600 mb-2">Color Matrix</p>
+          <p className="text-xs font-semibold text-gray-600 mb-2">{t('detail.colorMatrix')}</p>
           <Table size="small" pagination={false} rowKey="_k"
             dataSource={request.colorMatrix.map((r, i) => ({ ...r, _k: i }))}
             columns={[
-              { title: 'Color', dataIndex: 'color' },
-              { title: 'Size', dataIndex: 'size' },
-              { title: 'Qty', dataIndex: 'qty', render: (q) => `×${q}` },
+              { title: t('detail.color'), dataIndex: 'color' },
+              { title: t('detail.size'), dataIndex: 'size' },
+              { title: t('detail.qty'), dataIndex: 'qty', render: (q) => `×${q}` },
             ]}
           />
         </div>
       )}
-      {request.remark && (
-        <div><p className="text-xs font-semibold text-gray-600 mb-1">Remark</p><p className="text-sm text-gray-700">{request.remark}</p></div>
+      {request.merRemark && (
+        <div>
+          <p className="text-xs font-semibold text-gray-600 mb-1">{t('detail.merRemark')}</p>
+          <RichTextView html={asHtml(request.merRemark)} empty={t('detail.noRemark')} />
+        </div>
       )}
     </div>
   );
+
+  // Remark theo phòng: manager + staff được assign đều soạn được (rich text, có bảng).
+  const canPatternRemark = can(role, 'editPatternRemark') && owns;
+  const canSmvRemark = can(role, 'editSmvRemark') && owns;
+  const canSampleRemark = can(role, 'editSampleRemark') && owns;
+
+  const remarkRow = (editable: boolean, value: string, onChange: (v: string) => void, saved?: string, placeholder?: string) =>
+    editable
+      ? <RichTextEditor value={value} onChange={onChange} placeholder={placeholder} minHeight={140} />
+      : <RichTextView html={asHtml(saved)} empty={t('detail.noRemark')} />;
+
+  // Ghi chú của MER: mọi phòng đều thấy nhưng không sửa được.
+  const merRemarkRow = {
+    key: 'merRemark',
+    label: t('detail.merRemark'),
+    span: 2,
+    children: <RichTextView html={asHtml(request.merRemark)} empty={t('detail.noRemark')} />,
+  };
 
   // ---- Pattern tab ----
   const patternTab = (
     <div className="space-y-4">
-      <Descriptions bordered size="small" column={2} label={{ width: 180 }}
+      <Descriptions bordered size="small" column={2} styles={{ label: { width: 180 } }}
         items={[
           {
-            key: 'maker', label: 'Assigned pattern maker',
-            children: can(role, 'editPattern')
-              ? <Select value={patternPicDraft} placeholder="Chọn maker" style={{ width: 220 }} onChange={setPatternPicDraft} options={patternPeople.map((n) => ({ label: n, value: n }))} />
+            key: 'maker', label: t('detail.assignedPatternMaker'),
+            children: (can(role, 'editPattern') && owns)
+              ? <Select value={patternPicDraft} placeholder={t('detail.chooseMaker')} style={{ width: 220 }} onChange={setPatternPicDraft} options={patternPeople.map((n) => ({ label: n, value: n }))} />
               : request.patternMaker,
           },
-          { key: 'status', label: 'Status', children: <Tag color={deptStatusColor[patternStatus]}>{patternStatus}</Tag> },
+          { key: 'status', label: t('detail.statusLabel'), children: <Tag color={deptStatusColor[patternStatus]}>{t('deptStatus.' + patternStatus)}</Tag> },
           {
-            key: 'finish', label: 'Finish date', span: 2,
-            children: can(role, 'editPattern')
+            key: 'finish', label: t('detail.finishDate'), span: 2,
+            children: (can(role, 'editPattern') && owns)
               ? <DatePicker style={{ width: 220 }} value={patternFinishDraft ? dayjs(patternFinishDraft) : null} onChange={(d) => setPatternFinishDraft(d ? d.format('YYYY-MM-DD') : undefined)} />
               : (basicReq.patternFinishDate ? formatFull(basicReq.patternFinishDate) : '—'),
           },
-          { key: 'remark', label: 'Remark', span: 2, children: basicReq.patternRemark || 'No remark provided.' },
-          { key: 'files', label: 'Files', span: 2, children: filesBlock(patternSaved, patternFilesDraft, setPatternFilesDraft, can(role, 'uploadPatternFile')) },
+          {
+            key: 'priority', label: t('detail.priority'), span: 2,
+            children: (can(role, 'editPattern') && owns)
+              ? <PrioritySwitch value={patternPriorityDraft} onChange={setPatternPriorityDraft} />
+              : <PriorityTag value={basicReq.patternPriority} />,
+          },
+          merRemarkRow,
+          {
+            key: 'remark', label: t('detail.deptRemark'), span: 2,
+            children: remarkRow(canPatternRemark, patternRemarkDraft, setPatternRemarkDraft, basicReq.patternRemark, t('newRequest.phPatternRemark')),
+          },
+          { key: 'files', label: t('detail.filesLabel'), span: 2, children: filesBlock(patternSaved, patternFilesDraft, setPatternFilesDraft, can(role, 'uploadPatternFile') && owns) },
         ]}
       />
-      {(can(role, 'editPattern') || can(role, 'uploadPatternFile')) && (
-        <Button type="primary" onClick={savePattern}>Lưu thông tin</Button>
+      {((can(role, 'editPattern') || can(role, 'uploadPatternFile') || canPatternRemark) && owns) && (
+        <Button type="primary" onClick={savePattern}>{t('common.saveInfo')}</Button>
       )}
     </div>
   );
 
-  // ---- SMV tab (no remark) ----
+  // ---- SMV tab ----
   const smvTab = (
     <div className="space-y-4">
-      <Descriptions bordered size="small" column={2} labelStyle={{ width: 180 }}
+      <Descriptions bordered size="small" column={2} styles={{ label: { width: 180 } }}
         items={[
           {
-            key: 'maker', label: 'Assigned SMV maker',
-            children: can(role, 'editSmv')
-              ? <Select value={smvPicDraft} placeholder="Chọn maker" style={{ width: 220 }} onChange={setSmvPicDraft} options={smvPeople.map((n) => ({ label: n, value: n }))} />
+            key: 'maker', label: t('detail.assignedSmvMaker'),
+            children: (can(role, 'editSmv') && owns)
+              ? <Select value={smvPicDraft} placeholder={t('detail.chooseMaker')} style={{ width: 220 }} onChange={setSmvPicDraft} options={smvPeople.map((n) => ({ label: n, value: n }))} />
               : request.smvMaker,
           },
-          { key: 'status', label: 'Status', children: <Tag color={deptStatusColor[smvStatus]}>{smvStatus}</Tag> },
+          { key: 'status', label: t('detail.statusLabel'), children: <Tag color={deptStatusColor[smvStatus]}>{t('deptStatus.' + smvStatus)}</Tag> },
           {
-            key: 'finish', label: 'Finish date', span: 2,
-            children: can(role, 'editSmv')
+            key: 'finish', label: t('detail.finishDate'), span: 2,
+            children: (can(role, 'editSmv') && owns)
               ? <DatePicker style={{ width: 220 }} value={smvFinishDraft ? dayjs(smvFinishDraft) : null} onChange={(d) => setSmvFinishDraft(d ? d.format('YYYY-MM-DD') : undefined)} />
               : (basicReq.smvFinishDate ? formatFull(basicReq.smvFinishDate) : '—'),
           },
-          { key: 'files', label: 'Files', span: 2, children: filesBlock(smvSaved, smvFilesDraft, setSmvFilesDraft, can(role, 'uploadSmvFile')) },
+          {
+            key: 'priority', label: t('detail.priority'), span: 2,
+            children: (can(role, 'editSmv') && owns)
+              ? <PrioritySwitch value={smvPriorityDraft} onChange={setSmvPriorityDraft} />
+              : <PriorityTag value={basicReq.smvPriority} />,
+          },
+          merRemarkRow,
+          {
+            key: 'remark', label: t('detail.deptRemark'), span: 2,
+            children: remarkRow(canSmvRemark, smvRemarkDraft, setSmvRemarkDraft, basicReq.smvRemark, t('newRequest.phSmvRemark')),
+          },
+          { key: 'files', label: t('detail.filesLabel'), span: 2, children: filesBlock(smvSaved, smvFilesDraft, setSmvFilesDraft, can(role, 'uploadSmvFile') && owns) },
         ]}
       />
-      {(can(role, 'editSmv') || can(role, 'uploadSmvFile')) && (
-        <Button type="primary" onClick={saveSmv}>Lưu thông tin</Button>
+      {((can(role, 'editSmv') || can(role, 'uploadSmvFile') || canSmvRemark) && owns) && (
+        <Button type="primary" onClick={saveSmv}>{t('common.saveInfo')}</Button>
       )}
     </div>
   );
 
   // ---- Sample tab ----
-  const canAssign = can(role, 'assignSample');
-  const sampleTab = (
+  const canAssign = can(role, 'assignSample') && owns;
+
+  // Manager Input (thông tin chung) + Auto calculation.
+  const si = sampleInputDraft;
+  const setSI = (patch: Partial<SampleManagerInput>) => setSampleInputDraft((d) => ({ ...d, ...patch }));
+  const saveSampleInput = () => update({ sampleManagerInput: sampleInputDraft });
+  const sampleQty = request.colorMatrix.reduce((s, r) => s + (r.qty || 0), 0);
+  const calc = computeSampleCalc(sampleInputDraft, sampleQty, basicReq.internalDate);
+  const fmtNum = (n?: number) => (n == null || Number.isNaN(n) ? '—' : Number.isInteger(n) ? String(n) : n.toFixed(2));
+  const fmtDate = (d?: string) => (d ? formatFull(d) : '—');
+
+  const assignTable = (
     <Table size="small" pagination={false} rowKey="_k"
       dataSource={request.colorMatrix.map((r, i) => ({ ...r, _k: i }))}
       columns={[
-        { title: 'Color', dataIndex: 'color' },
-        { title: 'Size', dataIndex: 'size' },
+        { title: t('detail.color'), dataIndex: 'color' },
+        { title: t('detail.size'), dataIndex: 'size' },
         {
-          title: 'Assigned Maker',
+          title: t('detail.assignedMaker'),
           render: (_, __, idx) => {
             const sa = basicReq.sampleAssignments?.[idx];
             return sa?.makers?.length
               ? <Space wrap size={[4, 4]}>{sa.makers.map((m) => <Tag key={m} color="green">{m}</Tag>)}</Space>
-              : <span className="text-gray-400">Chưa giao</span>;
+              : <span className="text-gray-400">{t('table.unassigned')}</span>;
           },
         },
-        { title: 'Assigned', render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.assigned; return d ? formatShort(d) : '—'; } },
-        { title: 'Start', render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.start; return d ? formatShort(d) : '—'; } },
-        { title: 'Due', render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.due; return d ? formatShort(d) : '—'; } },
+        { title: t('detail.assigned'), render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.assigned; return d ? formatShort(d) : '—'; } },
+        { title: t('detail.start'), render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.start; return d ? formatShort(d) : '—'; } },
+        { title: t('detail.due'), render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.due; return d ? formatShort(d) : '—'; } },
         ...(canAssign ? [{
           title: '',
           width: 48,
@@ -359,6 +482,114 @@ export default function RequestDetail() {
         }] : []),
       ]}
     />
+  );
+
+  const managerInputBlock = (
+    <div className="rounded-xl border border-gray-200 bg-white p-5 space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-semibold text-gray-800">Manager Input</p>
+          <p className="text-xs text-gray-400">Thông tin sản xuất chung · Quantity: {sampleQty}</p>
+        </div>
+        {canAssign && <Button type="primary" onClick={saveSampleInput}>Lưu thông tin</Button>}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
+        <MField label="Priority">
+          {canAssign
+            ? <PrioritySwitch value={si.priority} onChange={(v) => setSI({ priority: v })} />
+            : <PriorityTag value={si.priority} />}
+        </MField>
+        <MField label="Estimated SMV">
+          {canAssign
+            ? <InputNumber min={0} style={{ width: '100%' }} suffix="giờ/pcs" value={si.estimatedSmv ?? null} onChange={(v) => setSI({ estimatedSmv: v == null ? undefined : Number(v) })} />
+            : <span className="text-sm text-gray-700">{fmtNum(si.estimatedSmv)}</span>}
+        </MField>
+        <MField label="Total Hours Consumption">
+          {canAssign
+            ? <InputNumber min={0} style={{ width: '100%' }} suffix="h" value={si.totalHoursConsumptionWithoutSaturday ?? null} onChange={(v) => setSI({ totalHoursConsumptionWithoutSaturday: v == null ? undefined : Number(v) })} />
+            : <span className="text-sm text-gray-700">{fmtNum(si.totalHoursConsumptionWithoutSaturday)}</span>}
+        </MField>
+
+        <MField label="Actual Sample Sewing Date">
+          {canAssign
+            ? <DatePicker style={{ width: '100%' }} value={si.actualSampleSewingDate ? dayjs(si.actualSampleSewingDate) : null} onChange={(d) => setSI({ actualSampleSewingDate: d ? d.format('YYYY-MM-DD') : undefined })} />
+            : <span className="text-sm text-gray-700">{fmtDate(si.actualSampleSewingDate)}</span>}
+        </MField>
+        <MField label="Start Time">
+          {canAssign
+            ? <TimePicker format="HH:mm" style={{ width: '100%' }} value={si.startTime ? dayjs(si.startTime, 'HH:mm') : null} onChange={(d) => setSI({ startTime: d ? d.format('HH:mm') : undefined })} />
+            : <span className="text-sm text-gray-700">{si.startTime || '—'}</span>}
+        </MField>
+        <div className="hidden lg:block" />
+
+        <MField label="Estimated Sample Finish Date">
+          {canAssign
+            ? <DatePicker style={{ width: '100%' }} value={si.estimatedSampleFinishDate ? dayjs(si.estimatedSampleFinishDate) : null} onChange={(d) => setSI({ estimatedSampleFinishDate: d ? d.format('YYYY-MM-DD') : undefined })} />
+            : <span className="text-sm text-gray-700">{fmtDate(si.estimatedSampleFinishDate)}</span>}
+        </MField>
+        <MField label="Actual Sample Finish Date">
+          {canAssign
+            ? <DatePicker style={{ width: '100%' }} value={si.actualSampleFinishDate ? dayjs(si.actualSampleFinishDate) : null} onChange={(d) => setSI({ actualSampleFinishDate: d ? d.format('YYYY-MM-DD') : undefined })} />
+            : <span className="text-sm text-gray-700">{fmtDate(si.actualSampleFinishDate)}</span>}
+        </MField>
+        <MField label="Finish Time">
+          {canAssign
+            ? <TimePicker format="HH:mm" style={{ width: '100%' }} value={si.finishTime ? dayjs(si.finishTime, 'HH:mm') : null} onChange={(d) => setSI({ finishTime: d ? d.format('HH:mm') : undefined })} />
+            : <span className="text-sm text-gray-700">{si.finishTime || '—'}</span>}
+        </MField>
+      </div>
+    </div>
+  );
+
+  const autoCalcBlock = (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold text-gray-600">Auto calculation <span className="text-gray-400 font-normal">· tính tự động từ Manager Input</span></p>
+      <Table size="small" pagination={false} rowKey="key"
+        columns={[
+          { title: 'Chỉ số', dataIndex: 'label', width: 320 },
+          { title: 'Giá trị', dataIndex: 'value' },
+        ]}
+        dataSource={[
+          { key: 'wdpp', label: 'Working Days / Pcs', value: fmtNum(calc.workingDaysPerPcs) },
+          { key: 'wdtp', label: 'Working Days Total', value: fmtNum(calc.workingDaysTotalPcs) },
+          { key: 'elapse', label: 'Elapse Day', value: fmtNum(calc.elapseDay) },
+          { key: 'overdue', label: 'Estimated Over Due', value: fmtNum(calc.estimatedOverDue) },
+          { key: 'avg', label: 'Sewing Time On Average', value: fmtNum(calc.sewingTimeOnAverage) },
+          { key: 'pfws', label: 'Planned Finish Date', value: fmtDate(calc.plannedFinishDateWithSaturday) },
+          { key: 'pfwos', label: 'Planned Finish Date', value: fmtDate(calc.plannedFinishDateWithoutSaturday) },
+          { key: 'hbal', label: 'Hour Balance', value: fmtNum(calc.hourBalance) },
+        ]}
+      />
+    </div>
+  );
+
+  // Ghi chú của phòng Mẫu: manager + người được assign đều soạn được.
+  const sampleRemarkBlock = (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <p className="text-xs font-semibold text-gray-600">{t('detail.merRemark')}</p>
+        <RichTextView html={asHtml(request.merRemark)} empty={t('detail.noRemark')} />
+      </div>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-semibold text-gray-600">{t('detail.deptRemark')}</p>
+          {canSampleRemark && (
+            <Button size="small" type="primary" onClick={() => update({ sampleRemark: sampleRemarkDraft })}>{t('common.saveInfo')}</Button>
+          )}
+        </div>
+        {remarkRow(canSampleRemark, sampleRemarkDraft, setSampleRemarkDraft, basicReq.sampleRemark, t('newRequest.phSampleRemark'))}
+      </div>
+    </div>
+  );
+
+  const sampleTab = (
+    <div className="space-y-6">
+      {assignTable}
+      {managerInputBlock}
+      {sampleRemarkBlock}
+      {autoCalcBlock}
+    </div>
   );
 
   const confirmAssign = () => {
@@ -408,7 +639,7 @@ export default function RequestDetail() {
             <Space>
               <Button icon={<CopyOutlined />} onClick={handleDuplicate}>Duplicate</Button>
               <Button icon={<EditOutlined />} onClick={() => router.push(`/new-request?id=${request.id}`)}>Edit</Button>
-              <Popconfirm title="Xoá request này?" okText="Xoá" cancelText="Huỷ" onConfirm={() => { deleteRequest(request.id); router.push(backHref); }}>
+              <Popconfirm title="Xoá request này?" okText="Xoá" cancelText="Huỷ" onConfirm={async () => { await deleteRequest(request.id); router.push(backHref); }}>
                 <Button danger icon={<DeleteOutlined />}>Delete</Button>
               </Popconfirm>
             </Space>
@@ -422,7 +653,15 @@ export default function RequestDetail() {
               <div className="text-2xl font-bold text-gray-900 mt-1">{request.styleNo}</div>
               <div className="text-sm text-gray-600 mt-1">{request.brand} · {request.season}</div>
             </div>
-            <Tag style={{ backgroundColor: statusColor.bg, color: statusColor.text, border: 'none', borderRadius: 20, padding: '4px 12px', fontWeight: 700 }}>{status}</Tag>
+            <Space direction="vertical" align="end" size={6}>
+              <Tag style={{ backgroundColor: statusColor.bg, color: statusColor.text, border: 'none', borderRadius: 20, padding: '4px 12px', fontWeight: 700 }}>{status}</Tag>
+              {/* Ưu tiên của từng phòng — chỉ hiển thị phòng nào có scope và đã đặt mức. */}
+              <Space size={4} wrap>
+                {hasPattern && basicReq.patternPriority && <PriorityTag value={basicReq.patternPriority} prefix={t('detail.priorityPattern')} />}
+                {hasSMV && basicReq.smvPriority && <PriorityTag value={basicReq.smvPriority} prefix={t('detail.prioritySmv')} />}
+                {hasSample && basicReq.sampleManagerInput?.priority && <PriorityTag value={basicReq.sampleManagerInput.priority} prefix={t('detail.prioritySample')} />}
+              </Space>
+            </Space>
           </div>
           {ProgressDots}
         </Card>

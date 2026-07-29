@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "powershell -NoProfile -Command \"try { Get-NetTCPConnection -LocalPort 30000 -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force } } catch {}; exit 0\"",
+    "predev": "powershell -NoProfile -Command \"try { $me = $PID; Get-NetTCPConnection -LocalPort 30000 -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -ne $me } | ForEach-Object { Write-Host \\\"predev: killing PID $_ holding port 30000\\\"; Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue } } catch {}; exit 0\"",
     "dev": "next dev -p 30000",
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 30000",
@@ -17,6 +17,9 @@
     "@tiptap/extension-table-cell": "^3.28.0",
     "@tiptap/extension-table-header": "^3.28.0",
     "@tiptap/extension-table-row": "^3.28.0",
+    "@tiptap/extension-text-align": "^3.28.0",
+    "@tiptap/extension-text-style": "^3.28.0",
+    "@tiptap/extensions": "^3.28.0",
     "@tiptap/react": "^3.28.0",
     "@tiptap/starter-kit": "^3.28.0",
     "antd": "^5.22.0",

@@ -38,6 +38,17 @@
   font-size: 12px;
   color: #374151;
 }
+
+/* vis-timeline vẽ viền ĐỎ debug cho nhóm con chưa xác định được cấp — bỏ đi. */
+.vis-group-level-unknown-but-gte1 {
+  border: none !important;
+}
+/* Hàng cha (phòng ban) cho dễ phân biệt. */
+.vis-labelset .vis-label.vis-nesting-group {
+  font-weight: 600;
+  color: #1f2937;
+  background: #f8fafc;
+}
 .vis-labelset .vis-label .vis-inner {
   padding: 4px 8px;
 }

@@ -4,10 +4,11 @@ import { Table, Tag, Input } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableProps } from 'antd';
-import { SampleRequest, RequestStatus } from '@/lib/types';
-import { computeStatus, formatShort, getStatusColor, TODAY } from '@/lib/utils';
-import { deptOf } from '@/lib/permissions';
-import type { Role } from '@/lib/session';
+import { SampleRequest, RequestStatus } from '@/lib/domain/types';
+import { computeStatus, formatShort, getStatusColor, TODAY } from '@/lib/domain/utils';
+import { deptOf } from '@/lib/domain/permissions';
+import type { Role } from '@/lib/domain/session';
+import { useI18n } from '@/lib/i18n/context';
 
 // Ngày bắt đầu sớm nhất trong các assignment.
 const startDateOf = (r: SampleRequest): string | undefined => {
@@ -53,6 +54,7 @@ type Row = SampleRequest & { status: RequestStatus; overdue: boolean };
 const STATUSES: RequestStatus[] = ['Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew'];
 
 const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsTableProps) => {
+  const { t } = useI18n();
   const rows: Row[] = requests.map((r) => {
     const status = computeStatus(r);
     // Overdue tính theo Internal Requested Date (cột Due mới).
@@ -63,11 +65,11 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
   const brands = [...new Set(requests.map((r) => r.brand))].sort();
   const seasons = [...new Set(requests.map((r) => r.season))].sort();
 
-  const columnTitle = !role || (role && deptOf(role) === 'merchandiser') ? 'Create by' : 'Assigned list';
+  const columnTitle = !role || (role && deptOf(role) === 'merchandiser') ? t('table.createBy') : t('table.assignedList');
 
   const columns: ColumnsType<Row> = [
     {
-      title: 'Style',
+      title: t('table.style'),
       dataIndex: 'styleNo',
       width: 300,
       filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1f8f63' : undefined }} />,
@@ -76,7 +78,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
           <Input
             autoFocus
             allowClear
-            placeholder="Search style"
+            placeholder={t('table.searchStyle')}
             value={selectedKeys[0] as string}
             onChange={(e) => { setSelectedKeys(e.target.value ? [e.target.value] : []); confirm({ closeDropdown: false }); }}
             onPressEnter={() => confirm()}
@@ -94,7 +96,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       ),
     },
     {
-      title: 'Brand',
+      title: t('table.brand'),
       dataIndex: 'brand',
       width: 150,
       filters: brands.map((b) => ({ text: b, value: b })),
@@ -103,7 +105,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       render: (v) => <span className="text-xs text-gray-700">{v}</span>,
     },
     {
-      title: 'Season',
+      title: t('table.season'),
       dataIndex: 'season',
       width: 100,
       filters: seasons.map((s) => ({ text: s, value: s })),
@@ -112,19 +114,19 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       render: (s) => <span className="text-xs text-gray-700">{s}</span>,
     },
     {
-      title: 'Status',
+      title: t('table.status'),
       dataIndex: 'status',
       width: 180,
-      filters: STATUSES.filter((s) => s !== 'Waiting SMV').map((s) => ({ text: s, value: s })),
+      filters: STATUSES.filter((s) => s !== 'Waiting SMV').map((s) => ({ text: t('status.' + s), value: s })),
       filterMultiple: false,
       onFilter: (value, r) => r.status === value,
       render: (status: RequestStatus) => {
         const c = getStatusColor(status);
-        return <Tag style={{ backgroundColor: c.bg, color: c.text, border: 'none', borderRadius: 20, fontWeight: 600 }}>{status}</Tag>;
+        return <Tag style={{ backgroundColor: c.bg, color: c.text, border: 'none', borderRadius: 20, fontWeight: 600 }}>{t('status.' + status)}</Tag>;
       },
     },
     {
-      title: 'Start date',
+      title: t('table.startDate'),
       width: 120,
       sorter: (a, b) => ts(startDateOf(a)) - ts(startDateOf(b)),
       render: (_, r) => {
@@ -133,7 +135,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       },
     },
     {
-      title: 'End date',
+      title: t('table.endDate'),
       width: 120,
       sorter: (a, b) => ts(endDateOf(a)) - ts(endDateOf(b)),
       render: (_, r) => {
@@ -157,14 +159,14 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       },
     },
     {
-      title: 'Internal Due Date',
+      title: t('table.internalDueDate'),
       dataIndex: 'internalDate',
       width: 200,
       defaultSortOrder: 'ascend',
       sorter: (a, b) => ts(a.internalDate) - ts(b.internalDate),
       render: (_, r) => (
         <span className={`text-xs font-medium ${r.overdue ? 'font-bold text-red-700' : 'text-gray-500'}`}>
-          {r.overdue ? 'Overdue · ' : ''}{r.internalDate ? formatShort(r.internalDate) : '—'}
+          {r.overdue ? t('table.overdue') : ''}{r.internalDate ? formatShort(r.internalDate) : '—'}
         </span>
       ),
     },
@@ -179,7 +181,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       expandable={expandable}
       rowClassName={(r) => (r.overdue ? 'sr-row-overdue' : '')}
       onRow={onRequestClick ? (r) => ({ onClick: () => onRequestClick(r.id), style: { cursor: 'pointer' } }) : undefined}
-      locale={{ emptyText: 'No requests match this filter.' }}
+      locale={{ emptyText: t('table.empty') }}
     />
   );
 };

@@ -9,21 +9,9 @@ import {
 import { DeleteOutlined, PlusOutlined, InboxOutlined } from '@ant-design/icons';
 import Layout from '@/components/Layout';
 import RichTextEditor from '@/components/RichTextEditor';
-import {
-  BRANDS,
-  MAIN_CATEGORIES,
-  CONSTRUCTION_TYPES,
-  SIZES,
-  SUB_CATEGORY_MAP,
-  PATTERN_OPTIONS,
-  SAMPLE_TYPE_GROUPS,
-  REQUEST_SCOPE_OPTIONS,
-  SAMPLE_ROOMS,
-  CODE_MAP,
-} from '@/lib/data';
-import { useSession } from '@/lib/useSession';
-import { getRequest, createRequest, saveRequest } from '@/lib/requestStore';
-import type { SampleRequest } from '@/lib/types';
+import { useSession } from '@/lib/hooks/useSession';
+import { getRequestById as getRequest, createRequest, updateRequest as saveRequest, getFormOptions, type FormOptions } from '@/lib/api';
+import type { SampleRequest } from '@/lib/domain/types';
 
 const { CheckableTag } = Tag;
 
@@ -91,10 +79,26 @@ function NewRequestForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get('id');
+  const fromId = searchParams.get('from');
+  const sourceId = editId || fromId; // id dùng để prefill (edit hoặc duplicate)
   const { session, loaded: sessionLoaded } = useSession();
   const { message } = App.useApp();
 
   const [requestId, setRequestId] = useState('');
+
+  // Option lists lấy từ API (async). Trước khi tải xong dùng mảng rỗng.
+  const [opts, setOpts] = useState<FormOptions | null>(null);
+  useEffect(() => { getFormOptions().then(setOpts); }, []);
+  const BRANDS = opts?.brands ?? [];
+  const MAIN_CATEGORIES = opts?.mainCategories ?? [];
+  const CONSTRUCTION_TYPES = opts?.constructionTypes ?? [];
+  const SIZES = opts?.sizes ?? [];
+  const SUB_CATEGORY_MAP = opts?.subCategoryMap ?? {};
+  const PATTERN_OPTIONS = opts?.patternOptions ?? [];
+  const SAMPLE_TYPE_GROUPS = opts?.sampleTypeGroups ?? [];
+  const REQUEST_SCOPE_OPTIONS = opts?.requestScopeOptions ?? [];
+  const SAMPLE_ROOMS = opts?.sampleRooms ?? [];
+  const CODE_MAP = opts?.codeMap ?? {};
 
   // Form state
   const [garmentType, setGarmentType] = useState('');
@@ -115,8 +119,7 @@ function NewRequestForm() {
   const [files, setFiles] = useState<string[]>([]);
   const [buyerDate, setBuyerDate] = useState('');
   const [internalDate, setInternalDate] = useState('');
-  const [remark, setRemark] = useState('');
-  const [patternRemark, setPatternRemark] = useState('');
+  const [merRemark, setMerRemark] = useState('');
   const [sampleRoom, setSampleRoom] = useState('');
   const [customBrand, setCustomBrand] = useState('');
   const [customSubcon, setCustomSubcon] = useState('');
@@ -151,11 +154,19 @@ function NewRequestForm() {
     if (sessionLoaded && session && session.role !== 'mer') router.replace('/');
   }, [sessionLoaded, session, router]);
 
-  // Edit mode — prefill from the existing request.
+  // Edit/Duplicate mode — prefill from the existing request (lấy qua API async).
+  // Chờ opts (option lists) tải xong để phân loại sample room / subcon chính xác.
   useEffect(() => {
-    if (!editId) return;
-    const r = getRequest(editId) as any;
-    if (!r) return;
+    if (!sourceId || !opts) return;
+    let active = true;
+    getRequest(sourceId).then((r: any) => {
+      if (!active || !r) return;
+      prefillFrom(r);
+    });
+    return () => { active = false; };
+  }, [sourceId, opts]);
+
+  const prefillFrom = (r: any) => {
     setGarmentType(r.garmentType || '');
     setRequestScope(r.requestScope || []);
     const brandVal = r.brand || '';
@@ -186,8 +197,8 @@ function NewRequestForm() {
     setFiles(r.files || []);
     setBuyerDate(r.buyerDate || '');
     setInternalDate(r.internalDate || '');
-    setRemark(r.remark || '');
-    setPatternRemark(r.patternRemark || '');
+    // `r.remark` là tên trường cũ — vẫn đọc để record tạo trước đây không mất ghi chú.
+    setMerRemark(r.merRemark || r.remark || '');
     const roomVal = r.sampleRoom || '';
     const isSubcon = roomVal && (roomVal.startsWith('SUB') || SAMPLE_ROOMS.some(sr => sr.startsWith('SUB')));
     if (isSubcon && !SAMPLE_ROOMS.includes(roomVal)) {
@@ -197,7 +208,7 @@ function NewRequestForm() {
       setSampleRoom(roomVal);
       setCustomSubcon('');
     }
-  }, [editId]);
+  };
 
   const handleSaveDraft = () => message.info('Draft saved');
 
@@ -213,20 +224,20 @@ function NewRequestForm() {
     patternAssigned: requestScope.includes('Pattern'),
     patternUploaded: false,
     garmentType, pattern, originalSample, originalSampleEta, files, internalDate, requestScope,
-    remark, patternRemark,
+    merRemark,
     mainCategory, subCategory, constructionType, code: codeDisplay, sampleTypes,
     colorMatrix: colorRows.map((r) => ({ color: r.color, size: r.size, qty: Number(r.qty) || 0 })),
   });
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const payload = buildPayload();
     let id: string;
     if (editId) {
-      const existing = getRequest(editId);
-      saveRequest({ ...(existing as SampleRequest), ...(payload as any), id: editId });
+      const existing = await getRequest(editId);
+      await saveRequest({ ...(existing as SampleRequest), ...(payload as any), id: editId });
       id = editId;
     } else {
-      id = createRequest(payload as any);
+      id = await createRequest(payload as any);
     }
     setRequestId(id);
     message.success(`Request ${id} ${editId ? 'updated' : 'submitted'}.`);
@@ -242,10 +253,10 @@ function NewRequestForm() {
   const toDate = (v: string) => (v ? dayjs(v) : null);
 
   return (
-    <Layout title={editId ? 'Edit Request' : 'New Request'} subtitle="Sample Development">
+    <Layout title={editId ? 'Edit Request' : fromId ? 'Duplicate Request' : 'New Request'} subtitle="Sample Development">
       <div className="mx-auto max-w-6xl px-8 lg:px-16 py-12">
         <div className="flex items-center justify-between mb-10">
-          <h2 className="text-lg font-semibold text-gray-900">{editId ? `Edit ${editId}` : 'Sample Request'}</h2>
+          <h2 className="text-lg font-semibold text-gray-900">{editId ? `Edit ${editId}` : fromId ? `Duplicate from ${fromId}` : 'Sample Request'}</h2>
           <Space>
             <Button onClick={handleSaveDraft}>Save Draft</Button>
             <Button type="primary" onClick={handleSubmit}>{editId ? 'Update Request' : 'Submit Request'}</Button>
@@ -434,16 +445,13 @@ function NewRequestForm() {
             <Field label="Internal requested date" required>
               <DatePicker value={toDate(internalDate)} onChange={(d) => setInternalDate(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
             </Field>
-            <Field label="Remark">
-              <Input.TextArea value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional notes for this request" rows={3} style={{ maxWidth: 560 }} />
+            {/* Ghi chú duy nhất của MER. Remark riêng của Pattern/SMV/Sample do chính
+                phòng đó soạn ở trang chi tiết, MER không ghi vào. */}
+            <Field label="Remark" hint="Visible to every department (read-only for them).">
+              <div style={{ maxWidth: 760 }}>
+                <RichTextEditor value={merRemark} onChange={setMerRemark} placeholder="Notes for the departments working on this request" />
+              </div>
             </Field>
-            {requestScope.includes('Pattern') && (
-              <Field label="Remark for Pattern">
-                <div style={{ maxWidth: 560 }}>
-                  <RichTextEditor value={patternRemark} onChange={setPatternRemark} placeholder="Additional notes for pattern making" />
-                </div>
-              </Field>
-            )}
           </div>
         </Card>
 

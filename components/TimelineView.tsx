@@ -5,7 +5,7 @@ import { Timeline, type DataItem, type DataGroup, type TimelineOptions } from 'v
 import { DataSet } from 'vis-data';
 import 'vis-timeline/styles/vis-timeline-graph2d.min.css';
 import './timeline.css';
-import type { TimelineMode } from '@/lib/workProgress/types';
+import type { TimelineMode } from '@/lib/domain/workProgress';
 
 interface TimelineViewProps {
   items: DataItem[];
@@ -13,6 +13,7 @@ interface TimelineViewProps {
   mode: TimelineMode;
   onMove: (id: string, start: string, end: string) => void;
   onEdit: (id: string) => void;
+  canEdit?: boolean; // false → chỉ xem, không kéo/sửa được (người không có quyền).
 }
 
 // Date → chuỗi local "YYYY-MM-DDTHH:mm" (không toISOString để tránh lệch múi giờ).
@@ -34,14 +35,14 @@ function windowSpanMs(mode: TimelineMode) {
   return 120 * DAY;
 }
 
-const TimelineView = ({ items, groups, mode, onMove, onEdit }: TimelineViewProps) => {
+const TimelineView = ({ items, groups, mode, onMove, onEdit, canEdit = true }: TimelineViewProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<Timeline | null>(null);
 
   // Giữ callback/mode mới nhất mà KHÔNG tạo lại timeline mỗi render.
-  const handlersRef = useRef({ mode, onMove, onEdit });
+  const handlersRef = useRef({ mode, onMove, onEdit, canEdit });
   useEffect(() => {
-    handlersRef.current = { mode, onMove, onEdit };
+    handlersRef.current = { mode, onMove, onEdit, canEdit };
   });
 
   // Tạo timeline MỘT LẦN.
@@ -60,7 +61,10 @@ const TimelineView = ({ items, groups, mode, onMove, onEdit }: TimelineViewProps
       zoomMin: 60 * 60 * 1000,
       horizontalScroll: true,
       zoomKey: 'ctrlKey',
+      showCurrentTime: false, // tắt vạch đỏ "thời gian hiện tại".
       margin: { item: { horizontal: 0, vertical: 6 }, axis: 8 },
+      // Bật updateTime toàn cục; quyền kéo/sửa quyết định theo TỪNG item (item.editable),
+      // overrideItems:false → thuộc tính editable của item được ưu tiên hơn option chung.
       editable: { add: false, updateTime: true, updateGroup: false, remove: false, overrideItems: false },
       snap: (date) => {
         const d = new Date(date.getTime());
@@ -80,6 +84,7 @@ const TimelineView = ({ items, groups, mode, onMove, onEdit }: TimelineViewProps
     timelineRef.current = timeline;
 
     timeline.on('doubleClick', (props: { item?: string | number | null }) => {
+      // Luôn gọi onEdit; trang tự quyết có mở modal hay không (chỉ task trong khu manager).
       if (props.item != null) handlersRef.current.onEdit(String(props.item));
     });
 

@@ -1,16 +1,18 @@
+import dayjs from 'dayjs';
 import { SampleRequest, RequestStatus } from './types';
+import { getLang } from '../i18n/context';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const TODAY = new Date('2026-07-04T00:00:00');
 
+// Ngày hiển thị localize theo ngôn ngữ đang chọn (dayjs locale đã set ở AntdProvider).
 export const formatShort = (iso: string): string => {
-  const d = new Date(iso + 'T00:00:00');
-  return MONTHS[d.getMonth()] + ' ' + d.getDate();
+  if (!iso) return '';
+  return dayjs(iso).locale(getLang()).format('MMM D');
 };
 
 export const formatFull = (iso: string): string => {
-  const d = new Date(iso + 'T00:00:00');
-  return MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+  if (!iso) return '';
+  return dayjs(iso).locale(getLang()).format('MMM D, YYYY');
 };
 
 export const etaReached = (iso: string): boolean => {
@@ -40,6 +42,10 @@ export const getStatusColor = (status: RequestStatus): { dot: string; bg: string
 };
 
 export const PALETTE = ['#1f8f63', '#3f6fb0', '#c98a2e', '#7d5ba6', '#b3372b', '#2c7a86', '#9a7b4f', '#5c6bc0', '#7a8b99', '#c2635a'];
+
+// Bảng màu chart hiện đại (đã validate CVD/contrast trên nền sáng — dataviz skill,
+// theme "adopted July 2026"). Gán màu theo thứ tự cố định, không cycle ngẫu nhiên.
+export const CHART_PALETTE = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7', '#e34948'];
 
 export const buildSummaryGroup = (
   title: string,

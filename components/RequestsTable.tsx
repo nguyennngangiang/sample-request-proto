@@ -1,11 +1,11 @@
 'use client';
 
-import { Table, Tag } from 'antd';
+import { Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableProps } from 'antd';
 import { textSearch, valueFilter, distinct, sortText, sortDate } from '@/components/tableFilters';
 import { SampleRequest, RequestStatus } from '@/lib/domain/types';
-import { computeStatus, formatShort, getStatusColor, TODAY } from '@/lib/domain/utils';
+import { computeStatus, formatShort, getStatusColor, STATUS_ORDER, TODAY } from '@/lib/domain/utils';
 import { deptOf } from '@/lib/domain/permissions';
 import type { Role } from '@/lib/domain/session';
 import { useI18n } from '@/lib/i18n/context';
@@ -51,14 +51,13 @@ interface RequestsTableProps {
 
 type Row = SampleRequest & { status: RequestStatus; overdue: boolean };
 
-const STATUSES: RequestStatus[] = ['Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew'];
-
 const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsTableProps) => {
   const { t } = useI18n();
   const rows: Row[] = requests.map((r) => {
     const status = computeStatus(r);
-    // Overdue tính theo Internal Requested Date (cột Due mới).
-    const overdue = status !== 'Ready to Sew' && ts(r.internalDate) > 0 && ts(r.internalDate) < TODAY.getTime();
+    // Overdue tính theo Internal Requested Date (cột Due mới). Sẵn sàng may hoặc đã xong thì không tính trễ.
+    const done = status === 'Ready to Sew' || status === 'Done';
+    const overdue = !done && ts(r.internalDate) > 0 && ts(r.internalDate) < TODAY.getTime();
     return { ...r, status, overdue };
   });
 
@@ -66,6 +65,14 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
 
   // Mọi cột đều sort được; cột chữ tự do thì search trên header, cột tập giá trị thì lọc.
   const columns: ColumnsType<Row> = [
+    {
+      title: t('table.brand'),
+      dataIndex: 'brand',
+      width: 150,
+      sorter: sortText<Row>((r) => r.brand),
+      ...valueFilter<Row>(distinct(rows, (r) => r.brand), (r) => r.brand),
+      render: (v) => <span className="text-xs text-gray-700">{v}</span>,
+    },
     {
       title: t('table.style'),
       dataIndex: 'styleNo',
@@ -80,31 +87,32 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       ),
     },
     {
-      title: t('table.brand'),
-      dataIndex: 'brand',
-      width: 150,
-      sorter: sortText<Row>((r) => r.brand),
-      ...valueFilter<Row>(distinct(rows, (r) => r.brand), (r) => r.brand),
-      render: (v) => <span className="text-xs text-gray-700">{v}</span>,
-    },
-    {
       title: t('table.season'),
       dataIndex: 'season',
-      width: 100,
+      width: 120,
       sorter: sortText<Row>((r) => r.season),
-      ...valueFilter<Row>(distinct(rows, (r) => r.season), (r) => r.season),
+      ...textSearch<Row>(t('table.searchSeason'), (r) => r.season),
       render: (s) => <span className="text-xs text-gray-700">{s}</span>,
     },
     {
       title: t('table.status'),
       dataIndex: 'status',
       width: 180,
-      // Sort theo thứ tự luồng công việc, không theo alphabet.
-      sorter: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status),
-      ...valueFilter<Row>(STATUSES.filter((s) => s !== 'Waiting SMV'), (r) => r.status, { label: (s) => t('status.' + s) }),
+      // Sort theo thứ tự luồng công việc, không theo alphabet; lọc thì liệt kê đủ 6 stage.
+      sorter: (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
+      ...valueFilter<Row>(STATUS_ORDER, (r) => r.status, { label: (s) => t('status.' + s) }),
+      // Pill tự dựng bằng span: antd Tag + style động làm cssinjs cảnh báo
+      // "registering a cleanup function after unmount" ở dev (React StrictMode).
       render: (status: RequestStatus) => {
         const c = getStatusColor(status);
-        return <Tag style={{ backgroundColor: c.bg, color: c.text, border: 'none', borderRadius: 20, fontWeight: 600 }}>{t('status.' + status)}</Tag>;
+        return (
+          <span
+            className="inline-block text-xs font-semibold"
+            style={{ backgroundColor: c.bg, color: c.text, borderRadius: 20, padding: '2px 10px', whiteSpace: 'nowrap' }}
+          >
+            {t('status.' + status)}
+          </span>
+        );
       },
     },
     {
@@ -133,16 +141,11 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       // Sort theo tên người đầu tiên hiển thị trong ô.
       sorter: sortText<Row>((r) => getAssignedDisplay(r, role)[0]),
       ...textSearch<Row>(t('table.searchPerson'), (r) => getAssignedDisplay(r, role)),
+      // Chữ thường, không Tag — trong bảng này chỉ cột Status có màu.
       render: (_, r) => {
         const people = getAssignedDisplay(r, role);
         if (!people.length) return <span className="text-xs text-gray-400">—</span>;
-        return (
-          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-            {people.map((p) => (
-              <Tag key={p} color="green" style={{ margin: 0 }}>{p}</Tag>
-            ))}
-          </span>
-        );
+        return <span className="text-xs text-gray-700">{people.join(', ')}</span>;
       },
     },
     {

@@ -19,15 +19,30 @@ export const etaReached = (iso: string): boolean => {
   return new Date(iso + 'T00:00:00').getTime() <= TODAY.getTime();
 };
 
+// Thứ tự luồng việc — dùng để sort cột Status và tính progress dots.
+export const STATUS_ORDER: RequestStatus[] = [
+  'Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew', 'In Sewing', 'Done',
+];
+
+/**
+ * Stage hiện tại của request. Hai stage cuối lấy từ ngày thực tế do Sample Manager
+ * nhập ở Manager Input (`sampleManagerInput`) — nhập ngày là stage tự nhảy:
+ *   - có Actual Sample Finish Date  → Done
+ *   - có Actual Sample Sewing Date (đã tới ngày) → In Sewing
+ */
 export const computeStatus = (r: SampleRequest): RequestStatus => {
+  const si = r.sampleManagerInput;
+  if (si?.actualSampleFinishDate && etaReached(si.actualSampleFinishDate)) return 'Done';
+  if (si?.actualSampleSewingDate && etaReached(si.actualSampleSewingDate)) return 'In Sewing';
   if (!etaReached(r.fabricEta) || !etaReached(r.trimEta)) return 'Waiting Fabric/Trim';
   if (r.smvRequested && !r.smvUploaded && !r.patternUploaded) return 'Waiting SMV';
   if (r.patternAssigned && !r.patternUploaded) return 'Waiting Pattern';
   return 'Ready to Sew';
 };
 
+/** Đã sẵn sàng may / đang may xong thì không tính trễ nữa. */
 export const isOverdue = (r: SampleRequest, status: RequestStatus): boolean => {
-  if (status === 'Ready to Sew') return false;
+  if (status === 'Ready to Sew' || status === 'Done') return false;
   return new Date(r.buyerDate + 'T00:00:00').getTime() < TODAY.getTime();
 };
 
@@ -37,6 +52,8 @@ export const getStatusColor = (status: RequestStatus): { dot: string; bg: string
     'Waiting SMV': { dot: '#3f6fb0', bg: '#eaf1fa', text: '#2c4c78' },
     'Waiting Pattern': { dot: '#7d5ba6', bg: '#f2eef8', text: '#553b78' },
     'Ready to Sew': { dot: '#1f8f63', bg: '#e9f6ef', text: '#1a6b4b' },
+    'In Sewing': { dot: '#2c7a86', bg: '#e7f2f4', text: '#1f5b64' },
+    'Done': { dot: '#4b5560', bg: '#eef1f3', text: '#374151' },
   };
   return colors[status];
 };

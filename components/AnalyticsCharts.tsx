@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Card, Segmented, Empty } from 'antd';
+import { useMemo } from 'react';
+import { Card, Empty } from 'antd';
 import dayjs from 'dayjs';
 import {
   Chart as ChartJS,
@@ -15,27 +15,23 @@ import {
 import { Bar, Doughnut } from 'react-chartjs-2';
 import type { ChartOptions } from 'chart.js';
 import { SampleRequest } from '@/lib/domain/types';
-import { CHART_PALETTE, TODAY, computeStatus, getStatusColor } from '@/lib/domain/utils';
+import { CHART_PALETTE, computeStatus, getStatusColor, STATUS_ORDER } from '@/lib/domain/utils';
 import type { RequestStatus } from '@/lib/domain/types';
 import { useI18n } from '@/lib/i18n/context';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
-type Granularity = 'day' | 'month' | 'quarter' | 'year';
+/** Khoảng ngày lọc (theo Buyer's requested date). `null` = không lọc. */
+export type DateRange = [string, string] | null;
 
-// Lọc request theo kỳ thời gian hiện tại (mốc TODAY) ứng với độ chi tiết đang chọn.
-// day → đúng ngày TODAY; month → tháng của TODAY; quarter → quý; year → năm.
-function filterByPeriod(requests: SampleRequest[], g: Granularity): SampleRequest[] {
-  const now = dayjs(TODAY);
-  const nowQ = Math.floor(now.month() / 3);
+// Lọc request theo khoảng ngày (bao gồm cả 2 đầu), dựa trên buyerDate.
+function filterByRange(requests: SampleRequest[], range: DateRange): SampleRequest[] {
+  if (!range) return requests;
+  const [from, to] = range;
   return requests.filter((r) => {
     if (!r.buyerDate) return false;
     const d = dayjs(r.buyerDate);
-    if (!d.isValid()) return false;
-    if (g === 'year') return d.year() === now.year();
-    if (g === 'quarter') return d.year() === now.year() && Math.floor(d.month() / 3) === nowQ;
-    if (g === 'month') return d.isSame(now, 'month');
-    return d.isSame(now, 'day');
+    return d.isValid() && !d.isBefore(dayjs(from), 'day') && !d.isAfter(dayjs(to), 'day');
   });
 }
 
@@ -59,7 +55,7 @@ function topStylesByQty(requests: SampleRequest[], topN = 10) {
   return { labels: sorted.map((s) => s[0]), counts: sorted.map((s) => s[1]) };
 }
 
-const STATUSES: RequestStatus[] = ['Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew'];
+const STATUSES: RequestStatus[] = STATUS_ORDER;
 
 const tooltipStyle = {
   backgroundColor: '#1f2937',
@@ -143,12 +139,11 @@ const ChartCard = ({
   </Card>
 );
 
-const AnalyticsCharts = ({ requests }: { requests: SampleRequest[] }) => {
+const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range: DateRange }) => {
   const { t } = useI18n();
-  const [gran, setGran] = useState<Granularity>('year');
 
-  // Bộ lọc thời gian áp cho CẢ 5 chart: lọc tập request theo kỳ hiện tại trước.
-  const filtered = useMemo(() => filterByPeriod(requests, gran), [requests, gran]);
+  // Bộ lọc thời gian áp cho CẢ 5 chart: lọc tập request theo khoảng ngày trước.
+  const filtered = useMemo(() => filterByRange(requests, range), [requests, range]);
 
   const brands = useMemo(() => [...new Set(filtered.map((r) => r.brand))].sort(), [filtered]);
   const rooms = useMemo(() => [...new Set(filtered.map((r) => r.sampleRoom))].sort(), [filtered]);
@@ -226,24 +221,8 @@ const AnalyticsCharts = ({ requests }: { requests: SampleRequest[] }) => {
     ],
   };
 
-  const granControl = (
-    <Segmented
-      size="small"
-      value={gran}
-      onChange={(v) => setGran(v as Granularity)}
-      options={[
-        { label: t('home.byDay'), value: 'day' },
-        { label: t('home.byMonth'), value: 'month' },
-        { label: t('home.byQuarter'), value: 'quarter' },
-        { label: t('home.byYear'), value: 'year' },
-      ]}
-    />
-  );
-
   return (
     <div className="mb-4">
-      <div className="flex items-center justify-end mb-3">{granControl}</div>
-
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
         <ChartCard title={t('home.byStatus')} total={filtered.length} hasData={statusCounts.some((c) => c > 0)} noDataText={t('home.noData')}>
           <Doughnut data={statusData} options={doughnutOptions()} />

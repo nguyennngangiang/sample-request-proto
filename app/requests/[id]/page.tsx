@@ -12,8 +12,8 @@ import Layout from '@/components/Layout';
 import RichTextEditor from '@/components/RichTextEditor';
 import RichTextView from '@/components/RichTextView';
 import { textSearch, valueFilter, distinct, sortText, sortNumber, sortDate } from '@/components/tableFilters';
-import { computeStatus, formatShort, formatFull, getStatusColor, etaReached } from '@/lib/domain/utils';
-import { DetailedRequest, ActivityEvent, SampleRequest, SampleManagerInput, SamplePriority, ColorMatrixItem } from '@/lib/domain/types';
+import { computeStatus, formatShort, formatFull, getStatusColor, etaReached, STATUS_ORDER } from '@/lib/domain/utils';
+import { DetailedRequest, ActivityEvent, SampleRequest, SampleManagerInput, SamplePriority, ColorMatrixItem, RequestStatus } from '@/lib/domain/types';
 import { computeSampleCalc } from '@/lib/domain/sampleCalc';
 import { useSession } from '@/lib/hooks/useSession';
 import { useRequest } from '@/lib/hooks/useRequests';
@@ -240,14 +240,31 @@ export default function RequestDetail() {
   };
 
   // ---- Progress dots (no connecting lines; only in-scope stages) ----
-  const steps = [
+  // Stage nào nằm TRƯỚC stage hiện tại thì coi là đã qua — cùng một nguồn với cột
+  // Status và bộ lọc (STATUS_ORDER + computeStatus), nên hai chỗ không bao giờ lệch nhau.
+  const stageIdx = STATUS_ORDER.indexOf(status);
+  // Stage "Waiting …" tô đầy khi đã đi QUA nó; các mốc (Ready to Sew / In Sewing / Done)
+  // tô đầy ngay khi request đang ở đó.
+  const MILESTONES: RequestStatus[] = ['Ready to Sew', 'In Sewing', 'Done'];
+  const reached = (label: RequestStatus) => {
+    const i = STATUS_ORDER.indexOf(label);
+    return i < stageIdx || (i === stageIdx && MILESTONES.includes(label));
+  };
+
+  type Step = { label: RequestStatus; show: boolean; done: boolean };
+  const allSteps: Step[] = [
     { label: 'Waiting Fabric/Trim', show: true, done: etaReached(basicReq.fabricEta) && etaReached(basicReq.trimEta) },
     { label: 'Waiting SMV', show: hasSMV, done: !!basicReq.smvUploaded },
     { label: 'Waiting Pattern', show: hasPattern, done: !!basicReq.patternUploaded },
-    { label: 'Ready to Sew', show: !!hasSample, done: status === 'Ready to Sew' },
+    { label: 'Ready to Sew', show: !!hasSample, done: false },
     { label: 'In Sewing', show: !!hasSample, done: false },
     { label: 'Done', show: true, done: false },
-  ].filter((s) => s.show);
+  ];
+  // Stage đã đi qua thì luôn tính là xong, kể cả khi điều kiện riêng của nó chưa thoả
+  // (request đã In Sewing thì Waiting Fabric/Trim đương nhiên đã qua).
+  const steps: Step[] = allSteps
+    .filter((s) => s.show)
+    .map((s) => ({ ...s, done: s.done || reached(s.label) }));
 
   const ProgressDots = (
     <div className="flex flex-wrap items-start justify-center gap-x-12 gap-y-4 pt-2">

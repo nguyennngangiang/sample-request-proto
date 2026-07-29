@@ -24,12 +24,12 @@ export const SAMPLE_TYPE_GROUPS = [
   { name: 'Fit', items: ['Fit 1', 'Fit 2', 'Fit 3', 'Fit 4', 'Fit 5'] },
   { name: 'SMS', items: ['Adoption SMS', 'Bulk SMS'] },
   { name: 'QC', items: ['QC 1', 'QC 2', 'QC 3', 'QC 4', 'QC 5'] },
-  { name: 'Other', items: ['Wear Test', 'Tested Sample', 'MKI', 'Tailoring Sample', 'PPS', 'ROS', 'TOP', 'Gift', 'Influencer'] },
+  { name: 'Other', items: ['Wear Test', 'Tested Sample', 'MKT', 'Tailoring Sample', 'PPS', 'ROS', 'TOP', 'Gift', 'Influencer'] },
 ];
 
 export const REQUEST_SCOPE_OPTIONS = ['Pattern', 'SMV', 'Sample'];
 
-export const PATTERN_OPTIONS = ['Buyer Original', 'Reference Pattern', 'Grading', 'Padding Modify', 'Not Available'];
+export const PATTERN_OPTIONS = ['Mini marker', '3D', 'Grading', 'Pattern Modify'];
 
 export const CODE_MAP: Record<string, Record<string, string>> = {
   'Seamsealing': { JKT: 'SAJ', Pant: 'SAP' },

@@ -1,6 +1,14 @@
 import { WorkerZone } from './workProgress';
 
-export type RequestStatus = 'Waiting Fabric/Trim' | 'Waiting SMV' | 'Waiting Pattern' | 'Ready to Sew';
+// Thứ tự quan trọng: đây là danh sách trạng thái chuẩn (canonical order).
+export type RequestStatus =
+  | 'Waiting Fabric/Trim'
+  | 'Waiting Pattern'
+  | 'Ready to Sew'
+  | 'In Sewing'
+  | 'Sewing Done'
+  | 'Completed'
+  | 'Waiting SMV';
 
 export interface SampleRequest {
   id: string;

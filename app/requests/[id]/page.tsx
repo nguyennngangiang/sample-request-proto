@@ -7,11 +7,13 @@ import {
   Card, Tabs, Timeline, Table, Tag, Descriptions, Select, Button, Upload, Popconfirm, Space, Modal, DatePicker, InputNumber, TimePicker,
 } from 'antd';
 import { EditOutlined, DeleteOutlined, ArrowLeftOutlined, DownloadOutlined, InboxOutlined, UserAddOutlined, PaperClipOutlined, CopyOutlined } from '@ant-design/icons';
+import type { ColumnsType } from 'antd/es/table';
 import Layout from '@/components/Layout';
 import RichTextEditor from '@/components/RichTextEditor';
 import RichTextView from '@/components/RichTextView';
+import { textSearch, valueFilter, distinct, sortText, sortNumber, sortDate } from '@/components/tableFilters';
 import { computeStatus, formatShort, formatFull, getStatusColor, etaReached } from '@/lib/domain/utils';
-import { DetailedRequest, ActivityEvent, SampleRequest, SampleManagerInput, SamplePriority } from '@/lib/domain/types';
+import { DetailedRequest, ActivityEvent, SampleRequest, SampleManagerInput, SamplePriority, ColorMatrixItem } from '@/lib/domain/types';
 import { computeSampleCalc } from '@/lib/domain/sampleCalc';
 import { useSession } from '@/lib/hooks/useSession';
 import { useRequest } from '@/lib/hooks/useRequests';
@@ -69,6 +71,13 @@ const enrichRequest = (basicReq: SampleRequest): DetailedRequest => {
 const dotColors: Record<string, string> = { created: '#6b7680', fabric: '#c98a2e', pattern: '#7d5ba6', smv: '#3f6fb0', sample: '#1f8f63' };
 
 interface AssignModalState { idx: number; color: string; size: string; makers: string[]; assigned?: string; start?: string; due?: string; }
+
+// Một dòng của bảng giao việc: color/size/qty + assignment đã gộp sẵn.
+// `_k` là chỉ số gốc trong sampleAssignments (giữ đúng khi bảng được sort/filter).
+type AssignRow = ColorMatrixItem & { _k: number; makers: string[]; assigned?: string; start?: string; due?: string };
+type MatrixRow = ColorMatrixItem & { _k: number };
+type FileRow = { name: string; _k: number };
+type CalcRow = { key: string; label: string; value: string };
 
 // ---- Priority: switch mức độ có màu xanh→vàng→đỏ ----
 const PRIORITY_ORDER: SamplePriority[] = ['Low', 'Medium', 'High'];
@@ -312,10 +321,15 @@ export default function RequestDetail() {
       />
       <div>
         <p className="text-xs font-semibold text-gray-600 mb-2">{t('detail.filesUploaded')}</p>
-        <Table size="small" pagination={false} rowKey="_k"
+        <Table<FileRow> size="small" pagination={false} rowKey="_k"
           dataSource={(request.files ?? []).map((f, i) => ({ name: f, _k: i }))}
           columns={[
-            { title: t('detail.fileCol'), dataIndex: 'name', render: (name) => <span className="flex items-center gap-2"><PaperClipOutlined className="text-gray-400" />{name}</span> },
+            {
+              title: t('detail.fileCol'), dataIndex: 'name',
+              sorter: sortText<FileRow>((r) => r.name),
+              ...textSearch<FileRow>(t('detail.searchFile'), (r) => r.name),
+              render: (name) => <span className="flex items-center gap-2"><PaperClipOutlined className="text-gray-400" />{name}</span>,
+            },
             { title: '', width: 120, align: 'right', render: (_, row) => <Button type="link" size="small" icon={<DownloadOutlined />} href={fileDownloadUrl(row.name)} target="_blank" download>{t('common.download')}</Button> },
           ]}
         />
@@ -323,12 +337,24 @@ export default function RequestDetail() {
       {request.colorMatrix && request.colorMatrix.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-gray-600 mb-2">{t('detail.colorMatrix')}</p>
-          <Table size="small" pagination={false} rowKey="_k"
+          <Table<MatrixRow> size="small" pagination={false} rowKey="_k"
             dataSource={request.colorMatrix.map((r, i) => ({ ...r, _k: i }))}
             columns={[
-              { title: t('detail.color'), dataIndex: 'color' },
-              { title: t('detail.size'), dataIndex: 'size' },
-              { title: t('detail.qty'), dataIndex: 'qty', render: (q) => `×${q}` },
+              {
+                title: t('detail.color'), dataIndex: 'color',
+                sorter: sortText<MatrixRow>((r) => r.color),
+                ...valueFilter<MatrixRow>(distinct(request.colorMatrix, (r) => r.color), (r) => r.color),
+              },
+              {
+                title: t('detail.size'), dataIndex: 'size',
+                sorter: sortText<MatrixRow>((r) => r.size),
+                ...valueFilter<MatrixRow>(distinct(request.colorMatrix, (r) => r.size), (r) => r.size),
+              },
+              {
+                title: t('detail.qty'), dataIndex: 'qty',
+                sorter: sortNumber<MatrixRow>((r) => r.qty),
+                render: (q) => `×${q}`,
+              },
             ]}
           />
         </div>
@@ -448,41 +474,69 @@ export default function RequestDetail() {
   const fmtNum = (n?: number) => (n == null || Number.isNaN(n) ? '—' : Number.isInteger(n) ? String(n) : n.toFixed(2));
   const fmtDate = (d?: string) => (d ? formatFull(d) : '—');
 
-  const assignTable = (
-    <Table size="small" pagination={false} rowKey="_k"
-      dataSource={request.colorMatrix.map((r, i) => ({ ...r, _k: i }))}
-      columns={[
-        { title: t('detail.color'), dataIndex: 'color' },
-        { title: t('detail.size'), dataIndex: 'size' },
-        {
-          title: t('detail.assignedMaker'),
-          render: (_, __, idx) => {
-            const sa = basicReq.sampleAssignments?.[idx];
-            return sa?.makers?.length
-              ? <Space wrap size={[4, 4]}>{sa.makers.map((m) => <Tag key={m} color="green">{m}</Tag>)}</Space>
-              : <span className="text-gray-400">{t('table.unassigned')}</span>;
-          },
-        },
-        { title: t('detail.assigned'), render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.assigned; return d ? formatShort(d) : '—'; } },
-        { title: t('detail.start'), render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.start; return d ? formatShort(d) : '—'; } },
-        { title: t('detail.due'), render: (_, __, idx) => { const d = basicReq.sampleAssignments?.[idx]?.due; return d ? formatShort(d) : '—'; } },
-        ...(canAssign ? [{
-          title: '',
-          width: 48,
-          render: (_: unknown, row: any, idx: number) => (
-            <Button
-              type="text"
-              icon={<UserAddOutlined />}
-              onClick={() => {
-                const sa = basicReq.sampleAssignments?.[idx];
-                setAssign({ idx, color: row.color, size: row.size, makers: sa?.makers ?? [], assigned: sa?.assigned, start: sa?.start, due: sa?.due });
-              }}
-            />
-          ),
-        }] : []),
-      ]}
-    />
-  );
+  // Gộp sẵn assignment vào từng dòng (thay vì tra theo chỉ số hiển thị) để bảng
+  // sort/filter được mà không lệch dữ liệu. `_k` giữ chỉ số gốc trong sampleAssignments.
+  const assignRows: AssignRow[] = request.colorMatrix.map((r, i) => {
+    const sa = basicReq.sampleAssignments?.[i];
+    return { ...r, _k: i, makers: sa?.makers ?? [], assigned: sa?.assigned, start: sa?.start, due: sa?.due };
+  });
+
+  const assignColumns: ColumnsType<AssignRow> = [
+    {
+      title: t('detail.color'), dataIndex: 'color',
+      sorter: sortText<AssignRow>((r) => r.color),
+      ...valueFilter<AssignRow>(distinct(assignRows, (r) => r.color), (r) => r.color),
+    },
+    {
+      title: t('detail.size'), dataIndex: 'size',
+      sorter: sortText<AssignRow>((r) => r.size),
+      ...valueFilter<AssignRow>(distinct(assignRows, (r) => r.size), (r) => r.size),
+    },
+    {
+      title: t('detail.qty'), dataIndex: 'qty', width: 90,
+      sorter: sortNumber<AssignRow>((r) => r.qty),
+      render: (q: number) => `×${q}`,
+    },
+    {
+      title: t('detail.assignedMaker'),
+      sorter: sortText<AssignRow>((r) => r.makers[0]),
+      ...valueFilter<AssignRow>(distinct(assignRows, (r) => r.makers), (r) => r.makers),
+      render: (_, row) => (row.makers.length
+        ? <Space wrap size={[4, 4]}>{row.makers.map((m) => <Tag key={m} color="green">{m}</Tag>)}</Space>
+        : <span className="text-gray-400">{t('table.unassigned')}</span>),
+    },
+    {
+      title: t('detail.assigned'),
+      sorter: sortDate<AssignRow>((r) => r.assigned),
+      ...valueFilter<AssignRow>(distinct(assignRows, (r) => r.assigned), (r) => r.assigned ?? '', { label: formatShort }),
+      render: (_, row) => (row.assigned ? formatShort(row.assigned) : '—'),
+    },
+    {
+      title: t('detail.start'),
+      sorter: sortDate<AssignRow>((r) => r.start),
+      ...valueFilter<AssignRow>(distinct(assignRows, (r) => r.start), (r) => r.start ?? '', { label: formatShort }),
+      render: (_, row) => (row.start ? formatShort(row.start) : '—'),
+    },
+    {
+      title: t('detail.due'),
+      sorter: sortDate<AssignRow>((r) => r.due),
+      ...valueFilter<AssignRow>(distinct(assignRows, (r) => r.due), (r) => r.due ?? '', { label: formatShort }),
+      render: (_, row) => (row.due ? formatShort(row.due) : '—'),
+    },
+    ...(canAssign ? [{
+      title: '',
+      width: 48,
+      render: (_: unknown, row: AssignRow) => (
+        <Button
+          type="text"
+          icon={<UserAddOutlined />}
+          onClick={() => setAssign({ idx: row._k, color: row.color, size: row.size, makers: row.makers, assigned: row.assigned, start: row.start, due: row.due })}
+        />
+      ),
+    }] : []),
+  ];
+
+  const assignTable = <Table<AssignRow> size="small" pagination={false} rowKey="_k" dataSource={assignRows} columns={assignColumns} />;
 
   const managerInputBlock = (
     <div className="rounded-xl border border-gray-200 bg-white p-5 space-y-5">
@@ -545,10 +599,21 @@ export default function RequestDetail() {
   const autoCalcBlock = (
     <div className="space-y-2">
       <p className="text-xs font-semibold text-gray-600">Auto calculation <span className="text-gray-400 font-normal">· tính tự động từ Manager Input</span></p>
-      <Table size="small" pagination={false} rowKey="key"
+      <Table<CalcRow> size="small" pagination={false} rowKey="key"
         columns={[
-          { title: 'Chỉ số', dataIndex: 'label', width: 320 },
-          { title: 'Giá trị', dataIndex: 'value' },
+          {
+            title: 'Chỉ số', dataIndex: 'label', width: 320,
+            sorter: sortText<CalcRow>((r) => r.label),
+            ...textSearch<CalcRow>('Tìm chỉ số', (r) => r.label),
+          },
+          {
+            title: 'Giá trị', dataIndex: 'value',
+            // Giá trị có thể là số hoặc ngày → sort số khi parse được, còn lại theo chữ.
+            sorter: (a, b) => {
+              const na = Number(a.value); const nb = Number(b.value);
+              return !Number.isNaN(na) && !Number.isNaN(nb) ? na - nb : a.value.localeCompare(b.value);
+            },
+          },
         ]}
         dataSource={[
           { key: 'wdpp', label: 'Working Days / Pcs', value: fmtNum(calc.workingDaysPerPcs) },

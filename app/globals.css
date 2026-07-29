@@ -28,6 +28,25 @@ textarea::placeholder {
   background: #fef2f2 !important;
 }
 
+/* Danh mục đã tắt: làm mờ cả dòng thay vì gắn thêm một cái Tag nữa. */
+.sr-row-muted > td {
+  color: #9aa4ac;
+}
+.sr-row-muted > td span {
+  color: inherit !important;
+  font-weight: 400 !important;
+}
+
+/* Nút Edit/Delete: mờ khi đang duyệt danh sách, rõ lên khi trỏ vào dòng. */
+.sr-actions {
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+tr:hover .sr-actions,
+.sr-actions:focus-within {
+  opacity: 1;
+}
+
 /* ---- Rich text (TipTap): dùng chung cho editor (.ProseMirror) và chỗ hiển thị (.rich-html) ----
    Tailwind preflight reset hết margin/list-style nên phải khai báo lại, nếu không
    bảng sẽ mất viền và list mất bullet. */

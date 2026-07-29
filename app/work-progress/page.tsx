@@ -12,7 +12,8 @@ import { useSession } from '@/lib/hooks/useSession';
 import { can } from '@/lib/domain/permissions';
 import { useWorkProgress, resetWorkProgress } from '@/lib/hooks/useWorkProgress';
 import { getPeoplePools, type PeoplePools } from '@/lib/api';
-import { BRAND_COLORS, brandColorOf, zoneLabel, WORKER_ZONES, TimelineMode, WorkTask } from '@/lib/domain/workProgress';
+import { brandColorOf, brandColorMap, zoneLabel, WORKER_ZONES, TimelineMode, WorkTask } from '@/lib/domain/workProgress';
+import { useFormOptions } from '@/lib/hooks/useOptions';
 import { useI18n } from '@/lib/i18n/context';
 
 const TimelineView = dynamic(() => import('@/components/TimelineView'), {
@@ -63,7 +64,11 @@ export default function WorkProgressPage() {
     if (loaded && !session) router.replace('/login');
   }, [loaded, session, router]);
 
-  const brandKeys = useMemo(() => Object.keys(BRAND_COLORS), []);
+  // Brand lấy từ danh mục (/settings/brands) — brand mới có màu và xuất hiện ngay ở đây.
+  const { options } = useFormOptions();
+  const activeBrands = useMemo(() => (options?.brandList ?? []).filter((b) => b.active), [options]);
+  const brandKeys = useMemo(() => activeBrands.map((b) => b.name), [activeBrands]);
+  const colorMap = useMemo(() => brandColorMap(activeBrands), [activeBrands]);
 
   // TreeSelect: nhóm công nhân theo phòng ban (zone), mở rộng ra từng người.
   const workerTreeData = useMemo(
@@ -87,7 +92,7 @@ export default function WorkProgressPage() {
       .filter((t) => !brandActive || brandFilter.includes(t.brandKey))
       .filter((t) => !workerActive || workerFilter.includes(t.workerId))
       .map((t) => {
-        const bc = brandColorOf(t.brandKey);
+        const bc = brandColorOf(t.brandKey, colorMap);
         // Dựng nội dung bằng DOM element (an toàn, không cần tắt XSS protection).
         const el = document.createElement('div');
         el.className = 'wp-item';
@@ -249,7 +254,7 @@ export default function WorkProgressPage() {
             />
           </Form.Item>
           <Form.Item name="brandKey" label={t('workProgress.brand')} rules={[{ required: true }]}>
-            <Select options={Object.keys(BRAND_COLORS).map((b) => ({ label: b, value: b }))} />
+            <Select options={brandKeys.map((b) => ({ label: b, value: b }))} />
           </Form.Item>
           <Form.Item name="requestId" label={t('workProgress.styleRequest')}>
             <Input placeholder={t('workProgress.phStyle')} />

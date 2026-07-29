@@ -27,6 +27,7 @@ export default function LoginPage() {
       case 'smv-manager': return pools.smvManagers;
       case 'smv-staff': return pools.smvStaff;
       case 'sample-manager': return pools.sampleManagers;
+      case 'sample-admin': return pools.sampleAdmins ?? [];
     }
   };
 

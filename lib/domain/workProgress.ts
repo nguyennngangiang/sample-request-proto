@@ -40,7 +40,8 @@ export interface BrandColor {
   border: string;
 }
 
-// Brand → bar color. Keys are the brand names used in lib/mock/requests.ts (SAMPLE_REQUESTS).
+// Màu mặc định khi SEED danh mục brand (lib/mock/options.ts dựng BRAND_LIST từ đây).
+// Nguồn màu khi CHẠY là FormOptions.brandList — sửa được ở /settings/brands.
 export const BRAND_COLORS: Record<string, BrandColor> = {
   VUORI: { label: 'VUORI', color: '#5b8a67', border: '#4d7657' },
   DESCENTE: { label: 'DESCENTE', color: '#2f6f9f', border: '#265a82' },
@@ -55,6 +56,12 @@ export const BRAND_COLORS: Record<string, BrandColor> = {
 
 export const DEFAULT_BRAND_COLOR: BrandColor = { label: '—', color: '#64748b', border: '#475569' };
 
-export function brandColorOf(brandKey: string): BrandColor {
-  return BRAND_COLORS[brandKey] ?? { ...DEFAULT_BRAND_COLOR, label: brandKey || '—' };
+/** `map` là bảng màu dựng từ FormOptions.brandList; thiếu thì rơi về màu seed. */
+export function brandColorOf(brandKey: string, map?: Record<string, BrandColor>): BrandColor {
+  return map?.[brandKey] ?? BRAND_COLORS[brandKey] ?? { ...DEFAULT_BRAND_COLOR, label: brandKey || '—' };
+}
+
+/** Bảng màu từ danh mục brand (dùng cho bar ở Work Progress). */
+export function brandColorMap(brands: { name: string; color: string; border: string }[]): Record<string, BrandColor> {
+  return Object.fromEntries(brands.map((b) => [b.name, { label: b.name, color: b.color, border: b.border }]));
 }

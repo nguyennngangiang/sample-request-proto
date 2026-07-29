@@ -14,7 +14,9 @@ export type Action =
   // editPattern/editSmv/assignSample vốn chỉ dành cho manager).
   | 'editPatternRemark'
   | 'editSmvRemark'
-  | 'editSampleRemark';
+  | 'editSampleRemark'
+  // Quản lý danh mục (brand, sample room) ở /settings/*.
+  | 'manageOptions';
 
 const CAPS: Record<Role, Action[]> = {
   'mer': ['create', 'editBasic', 'deleteRequest'],
@@ -23,6 +25,7 @@ const CAPS: Record<Role, Action[]> = {
   'smv-manager': ['editSmv', 'uploadSmvFile', 'editSmvRemark'],
   'smv-staff': ['uploadSmvFile', 'editSmvRemark'],
   'sample-manager': ['assignSample', 'editSampleRemark'],
+  'sample-admin': ['manageOptions'],
 };
 
 export function can(role: Role, action: Action): boolean {
@@ -31,6 +34,7 @@ export function can(role: Role, action: Action): boolean {
 
 export function deptOf(role: Role): Dept {
   if (role === 'mer') return 'merchandiser';
+  if (role === 'sample-admin') return 'admin';
   if (role.startsWith('pattern')) return 'pattern';
   if (role.startsWith('smv')) return 'smv';
   return 'sample';

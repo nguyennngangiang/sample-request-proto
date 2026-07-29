@@ -1,9 +1,9 @@
 'use client';
 
-import { Table, Tag, Input } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableProps } from 'antd';
+import { textSearch, valueFilter, distinct, sortText, sortDate } from '@/components/tableFilters';
 import { SampleRequest, RequestStatus } from '@/lib/domain/types';
 import { computeStatus, formatShort, getStatusColor, TODAY } from '@/lib/domain/utils';
 import { deptOf } from '@/lib/domain/permissions';
@@ -62,32 +62,16 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
     return { ...r, status, overdue };
   });
 
-  const brands = [...new Set(requests.map((r) => r.brand))].sort();
-  const seasons = [...new Set(requests.map((r) => r.season))].sort();
-
   const columnTitle = !role || (role && deptOf(role) === 'merchandiser') ? t('table.createBy') : t('table.assignedList');
 
+  // Mọi cột đều sort được; cột chữ tự do thì search trên header, cột tập giá trị thì lọc.
   const columns: ColumnsType<Row> = [
     {
       title: t('table.style'),
       dataIndex: 'styleNo',
       width: 300,
-      filterIcon: (filtered) => <SearchOutlined style={{ color: filtered ? '#1f8f63' : undefined }} />,
-      filterDropdown: ({ setSelectedKeys, selectedKeys, confirm, clearFilters }) => (
-        <div style={{ padding: 4 }} onKeyDown={(e) => e.stopPropagation()}>
-          <Input
-            autoFocus
-            allowClear
-            placeholder={t('table.searchStyle')}
-            value={selectedKeys[0] as string}
-            onChange={(e) => { setSelectedKeys(e.target.value ? [e.target.value] : []); confirm({ closeDropdown: false }); }}
-            onPressEnter={() => confirm()}
-            onClear={() => { clearFilters?.(); confirm(); }}
-            style={{ width: 180 }}
-          />
-        </div>
-      ),
-      onFilter: (value, r) => r.styleNo.toLowerCase().includes(String(value).toLowerCase()) || r.brand.toLowerCase().includes(String(value).toLowerCase()),
+      sorter: sortText<Row>((r) => r.styleNo),
+      ...textSearch<Row>(t('table.searchStyle'), (r) => [r.styleNo, r.id, r.brand]),
       render: (_, r) => (
         <div>
           <div className="text-sm font-semibold text-gray-900">{r.styleNo}</div>
@@ -99,27 +83,25 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       title: t('table.brand'),
       dataIndex: 'brand',
       width: 150,
-      filters: brands.map((b) => ({ text: b, value: b })),
-      filterMultiple: false,
-      onFilter: (value, r) => r.brand === value,
+      sorter: sortText<Row>((r) => r.brand),
+      ...valueFilter<Row>(distinct(rows, (r) => r.brand), (r) => r.brand),
       render: (v) => <span className="text-xs text-gray-700">{v}</span>,
     },
     {
       title: t('table.season'),
       dataIndex: 'season',
       width: 100,
-      filters: seasons.map((s) => ({ text: s, value: s })),
-      filterMultiple: false,
-      onFilter: (value, r) => r.season === value,
+      sorter: sortText<Row>((r) => r.season),
+      ...valueFilter<Row>(distinct(rows, (r) => r.season), (r) => r.season),
       render: (s) => <span className="text-xs text-gray-700">{s}</span>,
     },
     {
       title: t('table.status'),
       dataIndex: 'status',
       width: 180,
-      filters: STATUSES.filter((s) => s !== 'Waiting SMV').map((s) => ({ text: t('status.' + s), value: s })),
-      filterMultiple: false,
-      onFilter: (value, r) => r.status === value,
+      // Sort theo thứ tự luồng công việc, không theo alphabet.
+      sorter: (a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status),
+      ...valueFilter<Row>(STATUSES.filter((s) => s !== 'Waiting SMV'), (r) => r.status, { label: (s) => t('status.' + s) }),
       render: (status: RequestStatus) => {
         const c = getStatusColor(status);
         return <Tag style={{ backgroundColor: c.bg, color: c.text, border: 'none', borderRadius: 20, fontWeight: 600 }}>{t('status.' + status)}</Tag>;
@@ -128,7 +110,8 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
     {
       title: t('table.startDate'),
       width: 120,
-      sorter: (a, b) => ts(startDateOf(a)) - ts(startDateOf(b)),
+      sorter: sortDate<Row>((r) => startDateOf(r)),
+      ...valueFilter<Row>(distinct(rows, (r) => startDateOf(r)), (r) => startDateOf(r) ?? '', { label: formatShort }),
       render: (_, r) => {
         const d = startDateOf(r);
         return <span className="text-xs text-gray-700">{d ? formatShort(d) : '—'}</span>;
@@ -137,7 +120,8 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
     {
       title: t('table.endDate'),
       width: 120,
-      sorter: (a, b) => ts(endDateOf(a)) - ts(endDateOf(b)),
+      sorter: sortDate<Row>((r) => endDateOf(r)),
+      ...valueFilter<Row>(distinct(rows, (r) => endDateOf(r)), (r) => endDateOf(r) ?? '', { label: formatShort }),
       render: (_, r) => {
         const d = endDateOf(r);
         return <span className="text-xs text-gray-700">{d ? formatShort(d) : '—'}</span>;
@@ -146,6 +130,9 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
     {
       title: columnTitle,
       width: 200,
+      // Sort theo tên người đầu tiên hiển thị trong ô.
+      sorter: sortText<Row>((r) => getAssignedDisplay(r, role)[0]),
+      ...textSearch<Row>(t('table.searchPerson'), (r) => getAssignedDisplay(r, role)),
       render: (_, r) => {
         const people = getAssignedDisplay(r, role);
         if (!people.length) return <span className="text-xs text-gray-400">—</span>;
@@ -163,7 +150,8 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       dataIndex: 'internalDate',
       width: 200,
       defaultSortOrder: 'ascend',
-      sorter: (a, b) => ts(a.internalDate) - ts(b.internalDate),
+      sorter: sortDate<Row>((r) => r.internalDate),
+      ...valueFilter<Row>([t('table.overdueOnly'), t('table.onTime')], (r) => (r.overdue ? t('table.overdueOnly') : t('table.onTime')), { multiple: false }),
       render: (_, r) => (
         <span className={`text-xs font-medium ${r.overdue ? 'font-bold text-red-700' : 'text-gray-500'}`}>
           {r.overdue ? t('table.overdue') : ''}{r.internalDate ? formatShort(r.internalDate) : '—'}

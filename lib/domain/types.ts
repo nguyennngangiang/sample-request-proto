@@ -121,8 +121,29 @@ export interface FilterState {
   picFilter: string;
 }
 
+// ---- Danh mục do Sample Admin quản lý (CRUD ở /settings/*) ----
+
+/** Brand. `color`/`border` dùng cho bar ở Work Progress — một nguồn duy nhất. */
+export interface Brand {
+  name: string;
+  color: string;
+  border: string;
+  active: boolean;
+}
+
+export interface SampleRoom {
+  name: string;
+  kind: 'internal' | 'subcon';
+  active: boolean;
+}
+
 // ---- Kiểu dữ liệu trả về của lớp API (dùng chung bởi api + db/seed) ----
 export interface FormOptions {
+  // Danh mục đầy đủ (kể cả mục đã tắt) — màn CRUD đọc/ghi trực tiếp 2 trường này.
+  brandList: Brand[];
+  roomList: SampleRoom[];
+  // Dẫn xuất từ brandList/roomList (chỉ mục active), do getFormOptions() tính.
+  // Các form chỉ cần 2 danh sách tên này.
   brands: string[];
   mainCategories: string[];
   constructionTypes: string[];
@@ -143,6 +164,7 @@ export interface PeoplePools {
   smvManagers: string[];
   sampleStaff: string[];
   sampleManagers: string[];
+  sampleAdmins: string[];
   // Mỗi Sample Manager (theo identity) phụ trách 1 khu (zone) trong Work Progress.
   sampleManagerZones: Record<string, WorkerZone>;
 }

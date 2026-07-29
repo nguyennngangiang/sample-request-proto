@@ -19,6 +19,7 @@ export const DB_KEYS = {
 // Event phát ra khi một collection thay đổi — giữ tên cũ để các hook hiện có vẫn reactive.
 export const REQUESTS_CHANGED = 'sr:requests-changed';
 export const WORKPROGRESS_CHANGED = 'wp-changed';
+export const OPTIONS_CHANGED = 'sr:options-changed';
 
 /** Đọc một collection từ localStorage (SSR-safe). Trả `fallback` nếu chưa có / lỗi. */
 export function dbRead<T>(key: string, fallback: T): T {

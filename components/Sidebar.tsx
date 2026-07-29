@@ -2,8 +2,9 @@
 
 import { useRouter, usePathname } from 'next/navigation';
 import { Menu, Avatar, Button } from 'antd';
-import { UnorderedListOutlined, LogoutOutlined, FieldTimeOutlined, DashboardOutlined } from '@ant-design/icons';
+import { UnorderedListOutlined, LogoutOutlined, FieldTimeOutlined, DashboardOutlined, TagsOutlined, HomeOutlined } from '@ant-design/icons';
 import { Session } from '@/lib/domain/session';
+import { can } from '@/lib/domain/permissions';
 import { logout } from '@/lib/hooks/useSession';
 import { useI18n } from '@/lib/i18n/context';
 
@@ -12,13 +13,25 @@ const Sidebar = ({ session }: { session: Session }) => {
   const pathname = usePathname();
   const { t } = useI18n();
 
-  const selectedKey = ['/dashboard', '/work-progress'].includes(pathname) ? pathname : '/';
-
   const menuItems = [
     { key: '/dashboard', icon: <DashboardOutlined />, label: t('nav.dashboard') },
     { key: '/', icon: <UnorderedListOutlined />, label: t('nav.publicTracking') },
     { key: '/work-progress', icon: <FieldTimeOutlined />, label: t('nav.workProgress') },
+    // Quản lý danh mục — chỉ role có quyền mới thấy.
+    ...(can(session.role, 'manageOptions')
+      ? [
+          { key: '/settings/brands', icon: <TagsOutlined />, label: t('nav.brands') },
+          { key: '/settings/sample-rooms', icon: <HomeOutlined />, label: t('nav.sampleRooms') },
+        ]
+      : []),
   ];
+
+  // Khớp theo đường dẫn dài nhất; '/' là mặc định cho các route không có trong menu.
+  const selectedKey =
+    menuItems
+      .map((m) => m.key)
+      .filter((k) => k !== '/' && pathname.startsWith(k))
+      .sort((a, b) => b.length - a.length)[0] ?? '/';
 
   const doLogout = () => {
     logout();

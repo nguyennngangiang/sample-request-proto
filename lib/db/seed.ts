@@ -16,7 +16,7 @@ import { DB_KEYS, dbRead, dbWrite } from './index';
 // Đổi version để buộc seed lại (reset toàn bộ dữ liệu ảo về mock ban đầu).
 // v2: công nhân có 'zone' + 3 Sample Manager theo khu.
 // v3: brand/sample room thành danh mục có màu + trạng thái (CRUD ở /settings/*), thêm Sample Admin.
-export const SEED_VERSION = 'v3';
+export const SEED_VERSION = 'v4';
 
 export function buildFormOptions(): FormOptions {
   return {

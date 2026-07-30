@@ -18,6 +18,8 @@ export interface SampleRequest {
   sampleRoom: string;
   inCharge: string;
   office?: string; // Văn phòng của người tạo (YIC ONE / YIC KOREA) — lấy từ hồ sơ người dùng.
+  // Chi phí request do MER nhập (chuỗi vì form cho gõ dấu phân cách) + loại tiền.
+  // Không bao giờ cộng gộp 2 loại tiền khác nhau — xem chart Cost ở dashboard.
   requestCost?: string;     // Chi phí mẫu (chuỗi số, cho phép , hoặc .).
   requestCurrency?: string; // Đơn vị tiền (KRW / VND / USD).
   buyerDate: string;
@@ -46,10 +48,6 @@ export interface SampleRequest {
   sampleTypes?: string[];
   colorMatrix?: ColorMatrixItem[];
   techpack?: string;
-  // Chi phí request do MER nhập (chuỗi vì form cho gõ dấu phân cách) + loại tiền.
-  // Không bao giờ cộng gộp 2 loại tiền khác nhau — xem chart Cost ở dashboard.
-  requestCost?: string;
-  requestCurrency?: string;
   // Ghi chú của MER, nhập một lần lúc tạo request (HTML từ RichTextEditor).
   // Các phòng chỉ XEM, không sửa — remark riêng của phòng là patternRemark/smvRemark/sampleRemark.
   merRemark?: string;

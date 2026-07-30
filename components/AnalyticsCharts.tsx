@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card, Empty, Select } from 'antd';
 import dayjs from 'dayjs';
 import {
@@ -153,26 +154,6 @@ const barOptions = (onClick?: ChartOptions<'bar'>['onClick']): ChartOptions<'bar
   },
 });
 
-// Bar ngang cho số tiền: trục rút gọn (185M) để nhãn không xoay chéo, chen nhau.
-const moneyBarOptions = (): ChartOptions<'bar'> => {
-  const o = barOptions();
-  return {
-    ...o,
-    layout: { padding: { right: 56 } },
-    scales: {
-      ...o.scales,
-      x: { ...o.scales!.x, ticks: { ...axisTicks, callback: (v) => compact(Number(v)) } },
-    },
-    plugins: {
-      ...o.plugins,
-      tooltip: {
-        ...tooltipStyle,
-        callbacks: { label: (ctx: { parsed: { x: number } }) => Number(ctx.parsed.x).toLocaleString() },
-      },
-    },
-  } as ChartOptions<'bar'>;
-};
-
 // Pie — part-to-whole cho trạng thái (tỉ lệ request ở từng khâu).
 const pieOptions = (total: number): ChartOptions<'pie'> => ({
   responsive: true,
@@ -221,7 +202,7 @@ const areaOptions = (onClick?: ChartOptions<'line'>['onClick']): ChartOptions<'l
 const CHART_H = 240;
 
 const ChartCard = ({
-  title, meta, hasData, noDataText, children, action,
+  title, meta, hasData, noDataText, children, action, height = CHART_H,
 }: {
   title: string;
   meta: string;
@@ -229,13 +210,15 @@ const ChartCard = ({
   noDataText: string;
   children: React.ReactNode;
   action?: React.ReactNode;
+  // Card cần chỗ cho danh sách (không phải canvas) thì cao hơn mặc định.
+  height?: number;
 }) => (
   <Card
     size="small"
     title={<span className="text-xs font-bold uppercase tracking-wide text-gray-600">{title}</span>}
     extra={action ?? <span className="text-xs font-semibold uppercase tracking-wider text-gray-400 tabular-nums">{meta}</span>}
   >
-    <div style={{ height: CHART_H }}>
+    <div style={{ height }}>
       {hasData ? children : <Empty description={noDataText} image={Empty.PRESENTED_IMAGE_SIMPLE} />}
     </div>
   </Card>
@@ -243,6 +226,7 @@ const ChartCard = ({
 
 const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range: DateRange }) => {
   const { t } = useI18n();
+  const router = useRouter();
   const [drill, setDrill] = useState<DrillState | null>(null);
 
   // Bộ lọc thời gian áp cho TẤT CẢ chart: lọc tập request theo khoảng ngày trước.
@@ -293,17 +277,26 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   }, [filtered]);
   const [currency, setCurrency] = useState<string | null>(null);
   const activeCurrency = currency && currencies.some(([c]) => c === currency) ? currency : currencies[0]?.[0] ?? null;
-  const costByBrand = useMemo(() => {
+  /**
+   * Tiền của TỪNG request, xếp hạng giảm dần (chỉ loại tiền đang chọn).
+   * Nhiều hạng mục mà số nào cũng cần đọc chính xác (tiền) → bảng + bar nền,
+   * không phải bar chart với nhãn rút gọn kiểu 216M.
+   */
+  const costByRequest = useMemo(() => {
     if (!activeCurrency) return [];
-    const agg = new Map<string, number>();
-    for (const r of filtered) {
-      if ((r.requestCurrency || '—') !== activeCurrency) continue;
-      const c = costOf(r);
-      if (!c) continue;
-      agg.set(r.brand, (agg.get(r.brand) ?? 0) + c);
-    }
-    return [...agg.entries()].sort((a, b) => b[1] - a[1]);
+    return filtered
+      .filter((r) => (r.requestCurrency || '—') === activeCurrency && costOf(r) > 0)
+      .map((r) => ({
+        id: r.id,
+        styleNo: r.styleNo || '—',
+        brand: r.brand,
+        buyerDate: r.buyerDate,
+        cost: costOf(r),
+      }))
+      .sort((a, b) => b.cost - a.cost);
   }, [filtered, activeCurrency]);
+  // Bar dài nhất = request đắt nhất của loại tiền đang chọn.
+  const costMax = costByRequest[0]?.cost ?? 0;
 
   // Bấm vào một cột → mở bảng chi tiết (chỉ 3 chiều có liên quan style qty).
   const openDrill = (dim: DrillDim, labels: string[]) =>
@@ -434,7 +427,8 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
         <ChartCard
           title={t('home.byCost')}
           meta=""
-          hasData={currencies.length > 0}
+          height={340}
+          hasData={costByRequest.length > 0}
           noDataText={t('home.noData')}
           action={
             currencies.length > 1 ? (
@@ -458,15 +452,45 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
                 </div>
               ))}
             </div>
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400 mb-1">
-              {t('home.costByBrand', { currency: activeCurrency ?? '' })}
-            </p>
-            <div className="flex-1 min-h-0">
-              <Bar
-                data={oneSeries(costByBrand.map((c) => c[0]), costByBrand.map((c) => c[1]))}
-                options={moneyBarOptions()}
-                plugins={[valueLabels]}
-              />
+            <div className="flex items-baseline justify-between mb-1">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">
+                {t('home.costByRequest', { currency: activeCurrency ?? '' })}
+              </p>
+              <p className="text-[11px] text-gray-400 tabular-nums">{reqs(costByRequest.length)}</p>
+            </div>
+            {/* Mỗi dòng một request: bar nền cho độ lớn, số tiền in đầy đủ để đọc
+                chính xác. Bấm dòng → mở chi tiết request. */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-50">
+              {costByRequest.map((r) => (
+                <div
+                  key={r.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => router.push(`/requests/${r.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') router.push(`/requests/${r.id}`);
+                  }}
+                  className="grid grid-cols-[minmax(140px,1.1fr)_2fr_minmax(120px,auto)] items-center gap-3 py-1.5 px-1 cursor-pointer hover:bg-gray-50"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-gray-900">{r.styleNo}</p>
+                    <p className="truncate text-[11px] text-gray-400">
+                      {r.brand}
+                      {r.buyerDate ? ` · ${dayjs(r.buyerDate).format('DD/MM/YYYY')}` : ''}
+                    </p>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-100">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${costMax ? (r.cost / costMax) * 100 : 0}%`, background: ONE_HUE }}
+                    />
+                  </div>
+                  <p className="text-right text-sm font-semibold tabular-nums text-gray-900">
+                    {r.cost.toLocaleString()}
+                    <span className="ml-1.5 text-[11px] font-normal text-gray-400">{activeCurrency}</span>
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         </ChartCard>

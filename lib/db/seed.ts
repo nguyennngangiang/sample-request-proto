@@ -17,7 +17,8 @@ import { DB_KEYS, dbRead, dbWrite } from './index';
 // v2: công nhân có 'zone' + 3 Sample Manager theo khu.
 // v3: brand/sample room thành danh mục có màu + trạng thái (CRUD ở /settings/*), thêm Sample Admin.
 // v4: request có requestCost + requestCurrency (cho chart Cost ở dashboard).
-export const SEED_VERSION = 'v4';
+// v5: bỏ 9 record trùng (cùng styleNo, khác id) + MỌI request đều có cost/currency.
+export const SEED_VERSION = 'v5';
 
 export function buildFormOptions(): FormOptions {
   return {

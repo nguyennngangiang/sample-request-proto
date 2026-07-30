@@ -78,7 +78,7 @@ export function ownsRequest(session: Session, r: SampleRequest): boolean {
   return inScope(r, dept) && isAssignedTo(r, dept, session.identity);
 }
 
-export type ViewKey = 'public' | 'my';
+export type ViewKey = 'public' | 'my' | 'dept';
 
 // Lọc request theo phiên đăng nhập + mục nav.
 // - Public Tracking: MỌI role xem toàn bộ request (chỉ xem bảng, không bấm vào chi tiết).
@@ -89,6 +89,11 @@ export function filterForView(session: Session, view: ViewKey, requests: SampleR
   const dept = deptOf(session.role);
   // Sample Admin thấy toàn bộ request ở mọi view.
   if (session.role === 'sample-admin') return requests;
+
+  // My Department: toàn bộ RQ thuộc phạm vi phòng mình, không quan tâm ai được
+  // assign (staff cũng thấy được việc của cả phòng). Mer không có phạm vi phòng
+  // trong luồng → xem tất cả.
+  if (view === 'dept') return requests.filter((r) => inScope(r, dept));
   if (session.role === 'mer') return requests.filter((r) => r.inCharge === session.identity);
   if (session.role.endsWith('manager')) return requests.filter((r) => inScope(r, dept));
   return requests.filter((r) => inScope(r, dept) && isAssignedTo(r, dept, session.identity));

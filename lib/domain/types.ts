@@ -18,6 +18,8 @@ export interface SampleRequest {
   sampleRoom: string;
   inCharge: string;
   office?: string; // Văn phòng của người tạo (YIC ONE / YIC KOREA) — lấy từ hồ sơ người dùng.
+  requestCost?: string;     // Chi phí mẫu (chuỗi số, cho phép , hoặc .).
+  requestCurrency?: string; // Đơn vị tiền (KRW / VND / USD).
   buyerDate: string;
   fabricEta: string;
   trimEta: string;

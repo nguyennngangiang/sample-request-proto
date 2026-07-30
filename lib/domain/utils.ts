@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import { SampleRequest, RequestStatus } from './types';
 import { getLang } from '../i18n/context';
 
-export const TODAY = new Date('2026-07-04T00:00:00');
+
+export const TODAY = new Date();
 
 // Ngày hiển thị localize theo ngôn ngữ đang chọn (dayjs locale đã set ở AntdProvider).
 export const formatShort = (iso: string): string => {
@@ -19,6 +20,14 @@ export const etaReached = (iso: string): boolean => {
   return new Date(iso + 'T00:00:00').getTime() <= TODAY.getTime();
 };
 
+// Mốc ngày + giờ (HH:mm) đã tới "hiện tại" (TODAY) chưa. Thiếu ngày → chưa; thiếu/không
+// hợp lệ giờ → coi như 00:00 (đầu ngày).
+export const dateTimeReached = (date?: string, time?: string): boolean => {
+  if (!date) return false;
+  const hhmm = time && /^\d{2}:\d{2}$/.test(time) ? time : '00:00';
+  return new Date(`${date}T${hhmm}:00`).getTime() <= TODAY.getTime();
+};
+
 /**
  * Thứ tự LUỒNG VIỆC — dùng để sort cột Status, dựng bộ lọc và tính progress dots.
  * Khác với thứ tự khai báo trong union `RequestStatus`: 'Waiting SMV' phải nằm sớm
@@ -33,17 +42,23 @@ export const STATUS_ORDER: RequestStatus[] = [
 export const FINISHED_STATUSES: RequestStatus[] = ['Sewing Done', 'Completed'];
 
 /**
- * Stage hiện tại của request. Các stage cuối lấy từ ngày thực tế do Sample Manager
- * nhập ở Manager Input (`sampleManagerInput`) — nhập ngày là stage tự nhảy:
- *   - có Actual Sample Finish Date (đã tới ngày) → Sewing Done
- *   - có Actual Sample Sewing Date (đã tới ngày) → In Sewing
- * 'Completed' chưa có nguồn dữ liệu nào sinh ra: nó có trong danh sách/bộ lọc nhưng
- * phải chờ định nghĩa "hoàn tất" (nghiệm thu? giao buyer?) mới tính được.
+ * Stage hiện tại của request. Các stage cuối lấy từ ngày + giờ thực tế do Sample Manager
+ * nhập ở Manager Input (`sampleManagerInput`):
+ *   - đã tới Actual Sample Finish Date + Finish Time:
+ *       · nếu SMV & Pattern đều xong  → Completed
+ *       · còn lại                     → Sewing Done
+ *   - đã tới Actual Sample Sewing Date + Start Time → In Sewing
+ * "Xong" của một phòng: không yêu cầu (không request/assign) hoặc đã upload kết quả.
  */
 export const computeStatus = (r: SampleRequest): RequestStatus => {
   const si = r.sampleManagerInput;
-  if (si?.actualSampleFinishDate && etaReached(si.actualSampleFinishDate)) return 'Sewing Done';
-  if (si?.actualSampleSewingDate && etaReached(si.actualSampleSewingDate)) return 'In Sewing';
+  const smvDone = !r.smvRequested || r.smvUploaded;
+  const patternDone = !r.patternAssigned || r.patternUploaded;
+
+  if (dateTimeReached(si?.actualSampleFinishDate, si?.finishTime)) {
+    return smvDone && patternDone ? 'Completed' : 'Sewing Done';
+  }
+  if (dateTimeReached(si?.actualSampleSewingDate, si?.startTime)) return 'In Sewing';
   if (!etaReached(r.fabricEta) || !etaReached(r.trimEta)) return 'Waiting Fabric/Trim';
   if (r.smvRequested && !r.smvUploaded && !r.patternUploaded) return 'Waiting SMV';
   if (r.patternAssigned && !r.patternUploaded) return 'Waiting Pattern';

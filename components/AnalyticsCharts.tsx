@@ -55,19 +55,6 @@ function groupBy(requests: SampleRequest[], pick: (r: SampleRequest) => string) 
     .map(([label, v]) => ({ label, ...v }));
 }
 
-// Tổng chi phí (trường cost của request) theo style, lấy top N.
-// Chỉ tính các request cùng loại tiền — cộng gộp 2 loại tiền là vô nghĩa.
-function topStylesByCost(requests: SampleRequest[], currency: string | null, topN = 10) {
-  const agg = new Map<string, number>();
-  for (const r of requests) {
-    if (currency && (r.requestCurrency || '—') !== currency) continue;
-    const style = r.styleNo || '—';
-    agg.set(style, (agg.get(style) ?? 0) + costOf(r));
-  }
-  const sorted = [...agg.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, topN);
-  return { labels: sorted.map((s) => s[0]), counts: sorted.map((s) => s[1]) };
-}
-
 // ---- Màu ----
 // Một series = một hue (sequential). Nhãn trục đã mang danh tính nên không cần
 // nhiều màu; giữ hue cố định để bộ lọc thay đổi số cột cũng không đổi màu.
@@ -181,25 +168,6 @@ const moneyBarOptions = (): ChartOptions<'bar'> => {
       tooltip: {
         ...tooltipStyle,
         callbacks: { label: (ctx: { parsed: { x: number } }) => Number(ctx.parsed.x).toLocaleString() },
-      },
-    },
-  } as ChartOptions<'bar'>;
-};
-
-// Cột đứng cho số tiền: trục + tooltip theo tiền, không phải số nguyên đếm được.
-const moneyColumnOptions = (): ChartOptions<'bar'> => {
-  const o = columnOptions();
-  return {
-    ...o,
-    scales: {
-      ...o.scales,
-      y: { ...o.scales!.y, ticks: { ...axisTicks, callback: (v) => compact(Number(v)) } },
-    },
-    plugins: {
-      ...o.plugins,
-      tooltip: {
-        ...tooltipStyle,
-        callbacks: { label: (ctx: { parsed: { y: number } }) => Number(ctx.parsed.y).toLocaleString() },
       },
     },
   } as ChartOptions<'bar'>;
@@ -336,8 +304,6 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
     }
     return [...agg.entries()].sort((a, b) => b[1] - a[1]);
   }, [filtered, activeCurrency]);
-  // Top style tính theo tổng tiền, cùng loại tiền đang chọn ở card Chi phí.
-  const style = useMemo(() => topStylesByCost(filtered, activeCurrency), [filtered, activeCurrency]);
 
   // Bấm vào một cột → mở bảng chi tiết (chỉ 3 chiều có liên quan style qty).
   const openDrill = (dim: DrillDim, labels: string[]) =>
@@ -463,8 +429,8 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
 
       </div>
 
-      {/* Hàng 3: chi phí (tách theo loại tiền) + top style theo số lượng */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      {/* Hàng 3: chi phí (tách theo loại tiền) */}
+      <div className="grid grid-cols-1 gap-3">
         <ChartCard
           title={t('home.byCost')}
           meta=""
@@ -503,23 +469,6 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
               />
             </div>
           </div>
-        </ChartCard>
-
-        <ChartCard
-          title={t('home.chartStyleTitle')}
-          meta={activeCurrency ?? ''}
-          hasData={style.labels.length > 0}
-          noDataText={t('home.noData')}
-        >
-          {/* Đo bằng tổng tiền (trường cost của request) → trục rút gọn như card chi phí. */}
-          <Bar
-            data={{
-              labels: style.labels,
-              datasets: [{ data: style.counts, backgroundColor: ONE_HUE, borderRadius: 4, maxBarThickness: 34 }],
-            }}
-            options={moneyColumnOptions()}
-            plugins={[valueLabels]}
-          />
         </ChartCard>
       </div>
 

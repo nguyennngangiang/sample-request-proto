@@ -323,6 +323,7 @@ export default function RequestDetail() {
           { key: 'season', label: t('detail.season'), children: request.season },
           { key: 'style', label: t('detail.styleNo'), children: request.styleNo },
           { key: 'brand', label: t('detail.brand'), children: request.brand },
+          { key: 'cost', label: 'Cost', children: request.requestCost ? `${request.requestCurrency || ''} ${request.requestCost}`.trim() : t('common.notSpecified') },
           { key: 'main', label: t('detail.mainCategory'), children: request.mainCategory },
           { key: 'sub', label: t('detail.subCategory'), children: request.subCategory },
           { key: 'ct', label: t('detail.constructionType'), children: request.constructionType || t('common.notSpecified') },

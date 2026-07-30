@@ -18,6 +18,14 @@ export type Action =
   // Quản lý danh mục (brand, sample room) ở /settings/*.
   | 'manageOptions';
 
+const ALL_ACTIONS: Action[] = [
+  'create', 'editBasic', 'deleteRequest',
+  'editPattern', 'uploadPatternFile', 'editPatternRemark',
+  'editSmv', 'uploadSmvFile', 'editSmvRemark',
+  'assignSample', 'editSampleRemark',
+  'manageOptions',
+];
+
 const CAPS: Record<Role, Action[]> = {
   'mer': ['create', 'editBasic', 'deleteRequest'],
   'pattern-manager': ['editPattern', 'uploadPatternFile', 'editPatternRemark'],
@@ -25,7 +33,8 @@ const CAPS: Record<Role, Action[]> = {
   'smv-manager': ['editSmv', 'uploadSmvFile', 'editSmvRemark'],
   'smv-staff': ['uploadSmvFile', 'editSmvRemark'],
   'sample-manager': ['assignSample', 'editSampleRemark'],
-  'sample-admin': ['manageOptions'],
+  // Sample Admin = toàn quyền: làm được mọi thứ của mọi phòng, không giới hạn.
+  'sample-admin': ALL_ACTIONS,
 };
 
 export function can(role: Role, action: Action): boolean {
@@ -63,6 +72,7 @@ export function isAssignedTo(r: SampleRequest, dept: Dept, person: string): bool
 // staff: được giao). Dùng để cho phép SỬA — xem thì ai cũng xem được.
 export function ownsRequest(session: Session, r: SampleRequest): boolean {
   const dept = deptOf(session.role);
+  if (session.role === 'sample-admin') return true;
   if (session.role === 'mer') return r.inCharge === session.identity;
   if (session.role.endsWith('manager')) return inScope(r, dept);
   return inScope(r, dept) && isAssignedTo(r, dept, session.identity);
@@ -77,6 +87,8 @@ export function filterForView(session: Session, view: ViewKey, requests: SampleR
   if (view === 'public') return requests;
 
   const dept = deptOf(session.role);
+  // Sample Admin thấy toàn bộ request ở mọi view.
+  if (session.role === 'sample-admin') return requests;
   if (session.role === 'mer') return requests.filter((r) => r.inCharge === session.identity);
   if (session.role.endsWith('manager')) return requests.filter((r) => inScope(r, dept));
   return requests.filter((r) => inScope(r, dept) && isAssignedTo(r, dept, session.identity));

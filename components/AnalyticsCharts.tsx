@@ -15,7 +15,7 @@ import {
   Tooltip,
   Legend,
 } from 'chart.js';
-import { Bar, Doughnut, Line } from 'react-chartjs-2';
+import { Bar, Doughnut, Line, Pie } from 'react-chartjs-2';
 import type { ChartOptions, Plugin, ChartEvent, ActiveElement } from 'chart.js';
 import { SampleRequest } from '@/lib/domain/types';
 import { CHART_PALETTE, computeStatus, getStatusColor, STATUS_ORDER } from '@/lib/domain/utils';
@@ -55,12 +55,14 @@ function groupBy(requests: SampleRequest[], pick: (r: SampleRequest) => string) 
     .map(([label, v]) => ({ label, ...v }));
 }
 
-// Tổng số lượng (colorMatrix qty) theo style, lấy top N.
-function topStylesByQty(requests: SampleRequest[], topN = 10) {
+// Tổng chi phí (trường cost của request) theo style, lấy top N.
+// Chỉ tính các request cùng loại tiền — cộng gộp 2 loại tiền là vô nghĩa.
+function topStylesByCost(requests: SampleRequest[], currency: string | null, topN = 10) {
   const agg = new Map<string, number>();
   for (const r of requests) {
+    if (currency && (r.requestCurrency || '—') !== currency) continue;
     const style = r.styleNo || '—';
-    agg.set(style, (agg.get(style) ?? 0) + qtyOf(r));
+    agg.set(style, (agg.get(style) ?? 0) + costOf(r));
   }
   const sorted = [...agg.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, topN);
   return { labels: sorted.map((s) => s[0]), counts: sorted.map((s) => s[1]) };
@@ -70,7 +72,6 @@ function topStylesByQty(requests: SampleRequest[], topN = 10) {
 // Một series = một hue (sequential). Nhãn trục đã mang danh tính nên không cần
 // nhiều màu; giữ hue cố định để bộ lọc thay đổi số cột cũng không đổi màu.
 const ONE_HUE = CHART_PALETTE[0];
-const SPLIT_HUES = [CHART_PALETTE[0], CHART_PALETTE[1]];
 
 const tooltipStyle = {
   backgroundColor: '#1f2937',
@@ -185,18 +186,40 @@ const moneyBarOptions = (): ChartOptions<'bar'> => {
   } as ChartOptions<'bar'>;
 };
 
-// Dải stacked ngang 1 dòng — part-to-whole (dùng cho pipeline trạng thái).
-const stackedOptions = (): ChartOptions<'bar'> => ({
-  indexAxis: 'y',
+// Cột đứng cho số tiền: trục + tooltip theo tiền, không phải số nguyên đếm được.
+const moneyColumnOptions = (): ChartOptions<'bar'> => {
+  const o = columnOptions();
+  return {
+    ...o,
+    scales: {
+      ...o.scales,
+      y: { ...o.scales!.y, ticks: { ...axisTicks, callback: (v) => compact(Number(v)) } },
+    },
+    plugins: {
+      ...o.plugins,
+      tooltip: {
+        ...tooltipStyle,
+        callbacks: { label: (ctx: { parsed: { y: number } }) => Number(ctx.parsed.y).toLocaleString() },
+      },
+    },
+  } as ChartOptions<'bar'>;
+};
+
+// Pie — part-to-whole cho trạng thái (tỉ lệ request ở từng khâu).
+const pieOptions = (total: number): ChartOptions<'pie'> => ({
   responsive: true,
   maintainAspectRatio: false,
   plugins: {
-    legend: { position: 'bottom', labels: { font: { size: 11 }, color: '#6b7280', boxWidth: 12, padding: 10 } },
-    tooltip: tooltipStyle,
-  },
-  scales: {
-    x: { stacked: true, beginAtZero: true, ticks: { ...axisTicks, precision: 0 }, grid: { color: '#f0f0f0' } },
-    y: { stacked: true, grid: { display: false }, ticks: { display: false } },
+    legend: { position: 'right', labels: { font: { size: 11 }, color: '#6b7280', boxWidth: 12, padding: 8 } },
+    tooltip: {
+      ...tooltipStyle,
+      callbacks: {
+        label: (ctx: { label?: string; parsed: number }) => {
+          const pct = total ? Math.round((ctx.parsed / total) * 100) : 0;
+          return `${ctx.label}: ${ctx.parsed} (${pct}%)`;
+        },
+      },
+    },
   },
 });
 
@@ -261,8 +284,12 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   const pcs = (n: number) => `${n.toLocaleString()} ${t('home.pcs')}`;
   const reqs = (n: number) => `${n.toLocaleString()} ${t('home.requests')}`;
 
-  const statusCounts = useMemo(
-    () => STATUS_ORDER.map((s) => filtered.filter((r) => computeStatus(r) === s).length),
+  const statusSlices = useMemo(
+    () =>
+      STATUS_ORDER.map((s) => ({
+        status: s as RequestStatus,
+        count: filtered.filter((r) => computeStatus(r) === s).length,
+      })).filter((s) => s.count > 0),
     [filtered],
   );
   const byBrand = useMemo(() => groupBy(filtered, (r) => r.brand), [filtered]);
@@ -272,7 +299,6 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
     [filtered],
   );
   const byRoom = useMemo(() => groupBy(filtered, (r) => r.sampleRoom), [filtered]);
-  const byForm = useMemo(() => groupBy(filtered, (r) => r.garmentType ?? '—'), [filtered]);
 
   /**
    * Màu gắn với ĐỐI TƯỢNG, không gắn với thứ hạng: khoá màu theo vị trí trong danh
@@ -281,13 +307,10 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   const hueOf = useMemo(() => {
     const keys = (pick: (r: SampleRequest) => string) => [...new Set(requests.map(pick))].sort();
     const roomKeys = keys((r) => r.sampleRoom);
-    const formKeys = keys((r) => r.garmentType ?? '—');
     return {
       room: (name: string) => CHART_PALETTE[Math.max(0, roomKeys.indexOf(name)) % CHART_PALETTE.length],
-      form: (name: string) => SPLIT_HUES[Math.max(0, formKeys.indexOf(name)) % SPLIT_HUES.length],
     };
   }, [requests]);
-  const style = useMemo(() => topStylesByQty(filtered), [filtered]);
 
   // ---- Cost: tách theo loại tiền, không bao giờ cộng gộp ----
   const currencies = useMemo(() => {
@@ -313,6 +336,8 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
     }
     return [...agg.entries()].sort((a, b) => b[1] - a[1]);
   }, [filtered, activeCurrency]);
+  // Top style tính theo tổng tiền, cùng loại tiền đang chọn ở card Chi phí.
+  const style = useMemo(() => topStylesByCost(filtered, activeCurrency), [filtered, activeCurrency]);
 
   // Bấm vào một cột → mở bảng chi tiết (chỉ 3 chiều có liên quan style qty).
   const openDrill = (dim: DrillDim, labels: string[]) =>
@@ -361,26 +386,21 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
     <div className="mb-4">
       {/* Hàng 1: trạng thái (dải pipeline part-to-whole) + brand (bar ngang) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-        <ChartCard title={t('home.byStatus')} meta={reqs(filtered.length)} hasData={statusCounts.some((c) => c > 0)} noDataText={t('home.noData')}>
-          {/* Một dải duy nhất chia theo 7 stage — đọc được ngay tỉ lệ từng khâu
-              trong luồng việc, thay vì 7 cột rời rạc. */}
-          <Bar
+        <ChartCard title={t('home.byStatus')} meta={reqs(filtered.length)} hasData={statusSlices.length > 0} noDataText={t('home.noData')}>
+          {/* Pie: tỉ lệ request ở từng khâu trong luồng việc. Bỏ stage rỗng để
+              legend không bị loãng. */}
+          <Pie
             data={{
-              labels: [t('home.byStatus')],
-              datasets: STATUS_ORDER.map((s, i) => ({
-                label: t('status.' + s),
-                data: [statusCounts[i]],
+              labels: statusSlices.map((s) => t('status.' + s.status)),
+              datasets: [{
+                data: statusSlices.map((s) => s.count),
                 // Màu trạng thái là bộ màu riêng (reserved), không lấy từ categorical.
-                backgroundColor: getStatusColor(s as RequestStatus).dot,
-                // Khe 1px mỗi bên để 2 phân khúc cạnh nhau không dính màu.
+                backgroundColor: statusSlices.map((s) => getStatusColor(s.status).dot),
                 borderColor: '#fff',
-                borderWidth: { top: 0, bottom: 0, left: 1, right: 1 },
-                borderRadius: 3,
-                maxBarThickness: 52,
-              })),
+                borderWidth: 2,
+              }],
             }}
-            options={stackedOptions()}
-            plugins={[valueLabels]}
+            options={pieOptions(filtered.length)}
           />
         </ChartCard>
 
@@ -395,8 +415,8 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
         </ChartCard>
       </div>
 
-      {/* Hàng 2: mùa (area line) · phòng mẫu (doughnut) · dạng mẫu (meter) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-3">
+      {/* Hàng 2: mùa (area line) · phòng mẫu (doughnut) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
         <ChartCard title={t('home.bySeason')} meta={pcs(totalQty)} hasData={bySeason.length > 0} noDataText={t('home.noData')}>
           {/* Mùa là trục có thứ tự thời gian → area line cho thấy xu hướng giữa các mùa. */}
           <div className={clickable} style={{ height: '100%' }}>
@@ -441,31 +461,6 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
           </div>
         </ChartCard>
 
-        <ChartCard title={t('home.bySampleForm')} meta={reqs(filtered.length)} hasData={byForm.length > 0} noDataText={t('home.noData')}>
-          {/* Chỉ 2 giá trị → meter (thanh tỉ lệ) đọc nhanh hơn mọi loại chart. */}
-          <div className="flex h-full flex-col justify-center gap-5">
-            {byForm.map((f) => {
-              const pct = filtered.length ? Math.round((f.count / filtered.length) * 100) : 0;
-              return (
-                <div key={f.label}>
-                  <div className="flex items-baseline justify-between mb-1.5">
-                    <span className="text-sm font-semibold text-gray-800">{f.label}</span>
-                    <span className="text-sm tabular-nums text-gray-500">
-                      <span className="text-lg font-bold text-gray-900">{pct}%</span>
-                      <span className="ml-2">{reqs(f.count)}</span>
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-100">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${pct}%`, background: hueOf.form(f.label) }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </ChartCard>
       </div>
 
       {/* Hàng 3: chi phí (tách theo loại tiền) + top style theo số lượng */}
@@ -510,13 +505,19 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
           </div>
         </ChartCard>
 
-        <ChartCard title={t('home.chartStyleTitle')} meta={pcs(totalQty)} hasData={style.labels.length > 0} noDataText={t('home.noData')}>
+        <ChartCard
+          title={t('home.chartStyleTitle')}
+          meta={activeCurrency ?? ''}
+          hasData={style.labels.length > 0}
+          noDataText={t('home.noData')}
+        >
+          {/* Đo bằng tổng tiền (trường cost của request) → trục rút gọn như card chi phí. */}
           <Bar
             data={{
               labels: style.labels,
               datasets: [{ data: style.counts, backgroundColor: ONE_HUE, borderRadius: 4, maxBarThickness: 34 }],
             }}
-            options={columnOptions()}
+            options={moneyColumnOptions()}
             plugins={[valueLabels]}
           />
         </ChartCard>

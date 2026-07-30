@@ -36,7 +36,8 @@ const getAssignedDisplay = (r: SampleRequest, role?: Role): string[] => {
   if (dept === 'pattern') return r.patternPic ? [r.patternPic] : [];
   if (dept === 'smv') return r.smvPic ? [r.smvPic] : [];
   if (dept === 'sample') return assignedOf(r);
-  if (dept === 'merchandiser') return r.inCharge ? [r.inCharge] : [];
+  // Admin xem toàn bộ nên hiển thị người tạo như view của Merchandiser.
+  if (dept === 'merchandiser' || dept === 'admin') return r.inCharge ? [r.inCharge] : [];
   return assignedOf(r);
 };
 
@@ -61,7 +62,8 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
     return { ...r, status, overdue };
   });
 
-  const columnTitle = !role || (role && deptOf(role) === 'merchandiser') ? t('table.createBy') : t('table.assignedList');
+  const columnTitle =
+    !role || ['merchandiser', 'admin'].includes(deptOf(role)) ? t('table.createBy') : t('table.assignedList');
 
   // Mọi cột đều sort được; cột chữ tự do thì search trên header, cột tập giá trị thì lọc.
   const columns: ColumnsType<Row> = [

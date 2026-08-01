@@ -6,8 +6,7 @@
  * Đổi mock <-> API thật ở lib/api/client.ts.
  */
 export { getRequests, getRequestById, createRequest, updateRequest, deleteRequest } from './requests';
-export { getFormOptions } from './options';
+export { getFormOptions, saveFormOptions } from './options';
 export { getPeoplePools } from './people';
-export { getWorkProgress, saveWorkProgress, resetWorkProgress } from './workProgress';
 
-export type { FormOptions, PeoplePools } from '../domain/types';
+export type { FormOptions, PeoplePools, Brand, SampleRoom } from '../domain/types';

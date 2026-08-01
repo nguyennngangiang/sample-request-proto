@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Card, Segmented, Empty } from 'antd';
+import { useRouter } from 'next/navigation';
+import { Card, Empty, Select } from 'antd';
 import dayjs from 'dayjs';
 import {
   Chart as ChartJS,
@@ -9,57 +10,55 @@ import {
   LinearScale,
   BarElement,
   ArcElement,
+  PointElement,
+  LineElement,
+  Filler,
   Tooltip,
   Legend,
 } from 'chart.js';
-import { Bar, Doughnut } from 'react-chartjs-2';
-import type { ChartOptions } from 'chart.js';
+import { Bar, Doughnut, Line, Pie } from 'react-chartjs-2';
+import type { ChartOptions, Plugin, ChartEvent, ActiveElement } from 'chart.js';
 import { SampleRequest } from '@/lib/domain/types';
-import { CHART_PALETTE, TODAY, computeStatus, getStatusColor } from '@/lib/domain/utils';
+import { CHART_PALETTE, computeStatus, getStatusColor, STATUS_ORDER, totalCost } from '@/lib/domain/utils';
 import type { RequestStatus } from '@/lib/domain/types';
+import DrillDownModal, { qtyOf, type DrillState, type DrillDim } from '@/components/DrillDownModal';
 import { useI18n } from '@/lib/i18n/context';
+import { useSession } from '@/lib/hooks/useSession';
+import { can } from '@/lib/domain/permissions';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, PointElement, LineElement, Filler, Tooltip, Legend);
 
-type Granularity = 'day' | 'month' | 'quarter' | 'year';
+/** Khoảng ngày lọc (theo Buyer's requested date). `null` = không lọc. */
+export type DateRange = [string, string] | null;
 
-// Lọc request theo kỳ thời gian hiện tại (mốc TODAY) ứng với độ chi tiết đang chọn.
-// day → đúng ngày TODAY; month → tháng của TODAY; quarter → quý; year → năm.
-function filterByPeriod(requests: SampleRequest[], g: Granularity): SampleRequest[] {
-  const now = dayjs(TODAY);
-  const nowQ = Math.floor(now.month() / 3);
+// Lọc request theo khoảng ngày (bao gồm cả 2 đầu), dựa trên buyerDate.
+function filterByRange(requests: SampleRequest[], range: DateRange): SampleRequest[] {
+  if (!range) return requests;
+  const [from, to] = range;
   return requests.filter((r) => {
     if (!r.buyerDate) return false;
     const d = dayjs(r.buyerDate);
-    if (!d.isValid()) return false;
-    if (g === 'year') return d.year() === now.year();
-    if (g === 'quarter') return d.year() === now.year() && Math.floor(d.month() / 3) === nowQ;
-    if (g === 'month') return d.isSame(now, 'month');
-    return d.isSame(now, 'day');
+    return d.isValid() && !d.isBefore(dayjs(from), 'day') && !d.isAfter(dayjs(to), 'day');
   });
 }
 
-// Đếm số request theo một khóa phân loại, giữ thứ tự labels truyền vào.
-function countBy(requests: SampleRequest[], labels: string[], pick: (r: SampleRequest) => string) {
-  return labels.map((l) => requests.filter((r) => pick(r) === l).length);
-}
-
-// Tổng số lượng (colorMatrix qty) theo style, lấy top N.
-function topStylesByQty(requests: SampleRequest[], topN = 10) {
-  const agg = new Map<string, number>();
+// Gom theo một chiều: trả về nhãn + số request + tổng pcs, sắp theo pcs giảm dần.
+function groupBy(requests: SampleRequest[], pick: (r: SampleRequest) => string) {
+  const agg = new Map<string, { count: number; qty: number }>();
   for (const r of requests) {
-    const style = r.styleNo || '—';
-    const qty = (r.colorMatrix ?? []).reduce((a, c) => a + (c.qty || 0), 0);
-    agg.set(style, (agg.get(style) ?? 0) + qty);
+    const k = pick(r) || '—';
+    const cur = agg.get(k) ?? { count: 0, qty: 0 };
+    agg.set(k, { count: cur.count + 1, qty: cur.qty + qtyOf(r) });
   }
-  const sorted = [...agg.entries()]
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, topN);
-  return { labels: sorted.map((s) => s[0]), counts: sorted.map((s) => s[1]) };
+  return [...agg.entries()]
+    .sort((a, b) => b[1].qty - a[1].qty || a[0].localeCompare(b[0]))
+    .map(([label, v]) => ({ label, ...v }));
 }
 
-const STATUSES: RequestStatus[] = ['Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew'];
+// ---- Màu ----
+// Một series = một hue (sequential). Nhãn trục đã mang danh tính nên không cần
+// nhiều màu; giữ hue cố định để bộ lọc thay đổi số cột cũng không đổi màu.
+const ONE_HUE = CHART_PALETTE[0];
 
 const tooltipStyle = {
   backgroundColor: '#1f2937',
@@ -69,201 +68,438 @@ const tooltipStyle = {
   bodyFont: { size: 12 },
 };
 
-// Bar dọc (cột đứng).
-const barOptions = (): ChartOptions<'bar'> => ({
+/**
+ * Nhãn giá trị vẽ trực tiếp cạnh đầu mỗi cột — bắt buộc vì palette có cặp màu
+ * dưới ngưỡng 3:1 so với nền (dataviz: WARN contrast phải bù bằng nhãn hoặc bảng).
+ * Tự vẽ bằng plugin ~20 dòng, không thêm dependency.
+ */
+/** Số tiền lớn rút gọn để nhãn/trục không bị chen nhau (185.000.000 → 185M). */
+const compact = (v: number) => {
+  const a = Math.abs(v);
+  if (a >= 1e9) return `${(v / 1e9).toFixed(a >= 1e10 ? 0 : 1)}B`;
+  if (a >= 1e6) return `${(v / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M`;
+  if (a >= 1e4) return `${Math.round(v / 1e3)}K`;
+  return v.toLocaleString();
+};
+
+const valueLabels: Plugin<'bar'> = {
+  id: 'valueLabels',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const horizontal = chart.options.indexAxis === 'y';
+    // Stacked: mỗi phân khúc nằm giữa `base` và `x` → vẽ nhãn ở giữa phân khúc,
+    // nếu vẽ ở đầu thì nhãn của phân khúc cuối bị đẩy ra ngoài vùng chart.
+    const stacked = !!chart.options.scales?.x?.stacked;
+    ctx.save();
+    ctx.font = '600 11px "IBM Plex Sans", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    chart.data.datasets.forEach((ds, di) => {
+      const meta = chart.getDatasetMeta(di);
+      if (meta.hidden) return;
+      meta.data.forEach((el, i) => {
+        const v = Number(ds.data[i] ?? 0);
+        if (!v) return;
+        const text = compact(v);
+        const bar = el as unknown as { x: number; y: number; base: number };
+        if (stacked) {
+          // Phân khúc quá hẹp thì bỏ nhãn, tránh các số đè lên nhau.
+          if (Math.abs(bar.x - bar.base) < 24) return;
+          // Trên nền màu đậm → chữ trắng để vẫn đọc được.
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.fillText(text, (bar.base + bar.x) / 2, bar.y);
+          return;
+        }
+        ctx.fillStyle = '#4b5560';
+        if (horizontal) {
+          ctx.textAlign = 'left';
+          ctx.fillText(text, bar.x + 6, bar.y);
+        } else {
+          ctx.textAlign = 'center';
+          ctx.fillText(text, bar.x, bar.y - 9);
+        }
+      });
+    });
+    ctx.restore();
+  },
+};
+
+const axisTicks = { font: { size: 11 }, color: '#6b7280' } as const;
+
+// Bar dọc (cột đứng) — chừa chỗ trên cùng cho nhãn giá trị.
+const columnOptions = (onClick?: ChartOptions<'bar'>['onClick']): ChartOptions<'bar'> => ({
   responsive: true,
   maintainAspectRatio: false,
+  onClick,
+  layout: { padding: { top: 18 } },
   plugins: { legend: { display: false }, tooltip: tooltipStyle },
   scales: {
-    x: { grid: { display: false }, ticks: { font: { size: 11 }, color: '#6b7280' } },
-    y: {
-      beginAtZero: true,
-      ticks: { precision: 0, font: { size: 11 }, color: '#6b7280' },
-      grid: { color: '#f0f0f0' },
-    },
+    x: { grid: { display: false }, ticks: axisTicks },
+    y: { beginAtZero: true, ticks: { ...axisTicks, precision: 0 }, grid: { color: '#f0f0f0' } },
   },
 });
 
-// Bar ngang (dễ đọc nhãn dài như tên phòng mẫu / merchandiser).
-const horizontalBarOptions = (): ChartOptions<'bar'> => ({
+// Bar ngang — dễ đọc nhãn dài (tên phòng mẫu, trạng thái, brand).
+const barOptions = (onClick?: ChartOptions<'bar'>['onClick']): ChartOptions<'bar'> => ({
   indexAxis: 'y',
   responsive: true,
   maintainAspectRatio: false,
+  onClick,
+  layout: { padding: { right: 34 } },
   plugins: { legend: { display: false }, tooltip: tooltipStyle },
   scales: {
-    x: {
-      beginAtZero: true,
-      ticks: { precision: 0, font: { size: 11 }, color: '#6b7280' },
-      grid: { color: '#f0f0f0' },
-    },
-    y: { grid: { display: false }, ticks: { font: { size: 11 }, color: '#6b7280' } },
+    x: { beginAtZero: true, ticks: { ...axisTicks, precision: 0 }, grid: { color: '#f0f0f0' } },
+    y: { grid: { display: false }, ticks: axisTicks },
   },
 });
 
-// Doughnut: legend bên phải.
-const doughnutOptions = (): ChartOptions<'doughnut'> => ({
+// Pie — part-to-whole cho trạng thái (tỉ lệ request ở từng khâu).
+const pieOptions = (total: number): ChartOptions<'pie'> => ({
   responsive: true,
   maintainAspectRatio: false,
   plugins: {
-    legend: {
-      position: 'right',
-      labels: { font: { size: 11 }, color: '#6b7280', boxWidth: 12, padding: 8 },
+    legend: { position: 'right', labels: { font: { size: 11 }, color: '#6b7280', boxWidth: 12, padding: 8 } },
+    tooltip: {
+      ...tooltipStyle,
+      callbacks: {
+        label: (ctx: { label?: string; parsed: number }) => {
+          const pct = total ? Math.round((ctx.parsed / total) * 100) : 0;
+          return `${ctx.label}: ${ctx.parsed} (${pct}%)`;
+        },
+      },
     },
+  },
+});
+
+// Doughnut — part-to-whole với ít hạng mục, nhãn dài (phòng mẫu).
+const doughnutOptions = (onClick?: ChartOptions<'doughnut'>['onClick']): ChartOptions<'doughnut'> => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  onClick,
+  cutout: '58%',
+  plugins: {
+    legend: { position: 'right', labels: { font: { size: 11 }, color: '#6b7280', boxWidth: 12, padding: 8 } },
     tooltip: tooltipStyle,
+  },
+});
+
+// Area line — mùa là một trục có thứ tự thời gian, xem xu hướng tăng/giảm.
+const areaOptions = (onClick?: ChartOptions<'line'>['onClick']): ChartOptions<'line'> => ({
+  responsive: true,
+  maintainAspectRatio: false,
+  onClick,
+  // Vùng bấm/hover rộng bằng cả cột chứ không phải đúng cái điểm 5px.
+  interaction: { mode: 'index', intersect: false },
+  layout: { padding: { top: 18, right: 12 } },
+  plugins: { legend: { display: false }, tooltip: tooltipStyle },
+  scales: {
+    x: { grid: { display: false }, ticks: axisTicks },
+    y: { beginAtZero: true, ticks: { ...axisTicks, precision: 0 }, grid: { color: '#f0f0f0' } },
   },
 });
 
 const CHART_H = 240;
 
 const ChartCard = ({
-  title,
-  total,
-  hasData,
-  noDataText,
-  children,
+  title, meta, hasData, noDataText, children, action, height = CHART_H,
 }: {
   title: string;
-  total: number;
+  meta: string;
   hasData: boolean;
   noDataText: string;
   children: React.ReactNode;
+  action?: React.ReactNode;
+  // Card cần chỗ cho danh sách (không phải canvas) thì cao hơn mặc định.
+  height?: number;
 }) => (
   <Card
     size="small"
     title={<span className="text-xs font-bold uppercase tracking-wide text-gray-600">{title}</span>}
-    extra={
-      <span className="text-xs font-bold text-gray-500 tabular-nums">
-        {total.toLocaleString()}
-      </span>
-    }
+    extra={action ?? <span className="text-xs font-semibold uppercase tracking-wider text-gray-400 tabular-nums">{meta}</span>}
   >
-    <div style={{ height: CHART_H }}>
+    <div style={{ height }}>
       {hasData ? children : <Empty description={noDataText} image={Empty.PRESENTED_IMAGE_SIMPLE} />}
     </div>
   </Card>
 );
 
-const AnalyticsCharts = ({ requests }: { requests: SampleRequest[] }) => {
+const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range: DateRange }) => {
   const { t } = useI18n();
-  const [gran, setGran] = useState<Granularity>('year');
+  const router = useRouter();
+  const [drill, setDrill] = useState<DrillState | null>(null);
 
-  // Bộ lọc thời gian áp cho CẢ 5 chart: lọc tập request theo kỳ hiện tại trước.
-  const filtered = useMemo(() => filterByPeriod(requests, gran), [requests, gran]);
+  // Bộ lọc thời gian áp cho TẤT CẢ chart: lọc tập request theo khoảng ngày trước.
+  const filtered = useMemo(() => filterByRange(requests, range), [requests, range]);
 
-  const brands = useMemo(() => [...new Set(filtered.map((r) => r.brand))].sort(), [filtered]);
-  const rooms = useMemo(() => [...new Set(filtered.map((r) => r.sampleRoom))].sort(), [filtered]);
-  const mers = useMemo(() => [...new Set(filtered.map((r) => r.inCharge))].sort(), [filtered]);
+  const totalQty = useMemo(() => filtered.reduce((a, r) => a + qtyOf(r), 0), [filtered]);
+  const pcs = (n: number) => `${n.toLocaleString()} ${t('home.pcs')}`;
+  const reqs = (n: number) => `${n.toLocaleString()} ${t('home.requests')}`;
 
-  const statusCounts = useMemo(
-    () => STATUSES.map((s) => filtered.filter((r) => computeStatus(r) === s).length),
+  const statusSlices = useMemo(
+    () =>
+      STATUS_ORDER.map((s) => ({
+        status: s as RequestStatus,
+        count: filtered.filter((r) => computeStatus(r) === s).length,
+      })).filter((s) => s.count > 0),
     [filtered],
   );
-  const brandCounts = useMemo(() => countBy(filtered, brands, (r) => r.brand), [filtered, brands]);
-  const roomCounts = useMemo(() => countBy(filtered, rooms, (r) => r.sampleRoom), [filtered, rooms]);
-  const merCounts = useMemo(() => countBy(filtered, mers, (r) => r.inCharge), [filtered, mers]);
-  const style = useMemo(() => topStylesByQty(filtered), [filtered]);
-
-  const statusData = {
-    labels: STATUSES.map((s) => t('status.' + s)),
-    datasets: [
-      {
-        data: statusCounts,
-        backgroundColor: STATUSES.map((s) => getStatusColor(s).dot),
-        borderColor: '#fff',
-        borderWidth: 2,
-      },
-    ],
-  };
-
-  const brandData = {
-    labels: brands,
-    datasets: [
-      {
-        data: brandCounts,
-        backgroundColor: brands.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]),
-        borderColor: '#fff',
-        borderWidth: 2,
-      },
-    ],
-  };
-
-  const roomData = {
-    labels: rooms,
-    datasets: [
-      {
-        label: t('home.requestCount'),
-        data: roomCounts,
-        backgroundColor: rooms.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]),
-        borderRadius: 4,
-        maxBarThickness: 28,
-      },
-    ],
-  };
-
-  const merData = {
-    labels: mers,
-    datasets: [
-      {
-        label: t('home.requestCount'),
-        data: merCounts,
-        backgroundColor: mers.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]),
-        borderRadius: 4,
-        maxBarThickness: 28,
-      },
-    ],
-  };
-
-  const styleData = {
-    labels: style.labels,
-    datasets: [
-      {
-        label: t('home.quantity'),
-        data: style.counts,
-        backgroundColor: style.labels.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]),
-        borderRadius: 4,
-        maxBarThickness: 36,
-      },
-    ],
-  };
-
-  const granControl = (
-    <Segmented
-      size="small"
-      value={gran}
-      onChange={(v) => setGran(v as Granularity)}
-      options={[
-        { label: t('home.byDay'), value: 'day' },
-        { label: t('home.byMonth'), value: 'month' },
-        { label: t('home.byQuarter'), value: 'quarter' },
-        { label: t('home.byYear'), value: 'year' },
-      ]}
-    />
+  const byBrand = useMemo(() => groupBy(filtered, (r) => r.brand), [filtered]);
+  const bySeason = useMemo(
+    // Mùa sắp theo thứ tự thời gian (26SS trước 26FW) chứ không theo số lượng.
+    () => groupBy(filtered, (r) => r.season).sort((a, b) => a.label.localeCompare(b.label)),
+    [filtered],
   );
+  const byRoom = useMemo(() => groupBy(filtered, (r) => r.sampleRoom), [filtered]);
 
+  /**
+   * Màu gắn với ĐỐI TƯỢNG, không gắn với thứ hạng: khoá màu theo vị trí trong danh
+   * sách tên (lấy từ tập CHƯA lọc) nên đổi bộ lọc, đổi thứ tự cột thì màu vẫn giữ nguyên.
+   */
+  const hueOf = useMemo(() => {
+    const keys = (pick: (r: SampleRequest) => string) => [...new Set(requests.map(pick))].sort();
+    const roomKeys = keys((r) => r.sampleRoom);
+    return {
+      room: (name: string) => CHART_PALETTE[Math.max(0, roomKeys.indexOf(name)) % CHART_PALETTE.length],
+    };
+  }, [requests]);
+
+  // ---- Cost: tách theo loại tiền, không bao giờ cộng gộp ----
+  const currencies = useMemo(() => {
+    const agg = new Map<string, number>();
+    for (const r of filtered) {
+      const c = totalCost(r);
+      if (!c) continue;
+      const cur = r.requestCurrency || '—';
+      agg.set(cur, (agg.get(cur) ?? 0) + c);
+    }
+    return [...agg.entries()].sort((a, b) => b[1] - a[1]);
+  }, [filtered]);
+  const [currency, setCurrency] = useState<string | null>(null);
+  const activeCurrency = currency && currencies.some(([c]) => c === currency) ? currency : currencies[0]?.[0] ?? null;
+  /**
+   * Tiền của TỪNG request, xếp hạng giảm dần (chỉ loại tiền đang chọn).
+   * Nhiều hạng mục mà số nào cũng cần đọc chính xác (tiền) → bảng + bar nền,
+   * không phải bar chart với nhãn rút gọn kiểu 216M.
+   */
+  const costByRequest = useMemo(() => {
+    if (!activeCurrency) return [];
+    return filtered
+      .filter((r) => (r.requestCurrency || '—') === activeCurrency && totalCost(r) > 0)
+      .map((r) => ({
+        id: r.id,
+        styleNo: r.styleNo || '—',
+        brand: r.brand,
+        buyerDate: r.buyerDate,
+        cost: totalCost(r),
+      }))
+      .sort((a, b) => b.cost - a.cost);
+  }, [filtered, activeCurrency]);
+  // Bar dài nhất = request đắt nhất của loại tiền đang chọn.
+  const costMax = costByRequest[0]?.cost ?? 0;
+
+  // Bấm vào một cột → mở bảng chi tiết (chỉ 3 chiều có liên quan style qty).
+  const openDrill = (dim: DrillDim, labels: string[]) =>
+    ((_e: ChartEvent, els: ActiveElement[]) => {
+      if (!els.length) return;
+      const label = labels[els[0].index];
+      if (label && label !== '—') setDrill({ dim, value: label });
+    }) as unknown as ChartOptions<'bar'>['onClick'];
+
+  const oneSeries = (labels: string[], data: number[], color = ONE_HUE) => ({
+    labels,
+    datasets: [{ data, backgroundColor: color, borderRadius: 4, maxBarThickness: 26 }],
+  });
+
+  // Tooltip cho 3 chiều đo bằng pcs: hiện thêm số request để không đọc lẫn measure.
+  const withCounts = (
+    rows: { label: string; count: number; qty: number }[],
+    onClick: ChartOptions<'bar'>['onClick'],
+    kind: 'bar' | 'column' | 'line' | 'doughnut',
+  ) => {
+    const opts =
+      kind === 'bar' ? barOptions(onClick)
+      : kind === 'column' ? columnOptions(onClick)
+      : kind === 'line' ? (areaOptions(onClick as ChartOptions<'line'>['onClick']) as unknown as ChartOptions<'bar'>)
+      : (doughnutOptions(onClick as ChartOptions<'doughnut'>['onClick']) as unknown as ChartOptions<'bar'>);
+    return {
+      ...opts,
+      plugins: {
+        ...opts.plugins,
+        tooltip: {
+          ...tooltipStyle,
+          callbacks: {
+            label: (ctx: { dataIndex: number }) => {
+              const row = rows[ctx.dataIndex];
+              return row ? `${reqs(row.count)} · ${pcs(row.qty)}` : '';
+            },
+          },
+        },
+      },
+    } as ChartOptions<'bar'>;
+  };
+
+  const clickable = 'cursor-pointer';
+  const { session } = useSession();
+  // Chi phí là thông tin thương mại → chỉ Manager & Admin (quyền viewCostByRequest) mới xem.
+  const canViewCost = !!session && can(session.role, 'viewCostByRequest');
   return (
     <div className="mb-4">
-      <div className="flex items-center justify-end mb-3">{granControl}</div>
-
+      {/* Hàng 1: trạng thái (dải pipeline part-to-whole) + brand (bar ngang) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-        <ChartCard title={t('home.byStatus')} total={filtered.length} hasData={statusCounts.some((c) => c > 0)} noDataText={t('home.noData')}>
-          <Doughnut data={statusData} options={doughnutOptions()} />
+        <ChartCard title={t('home.byStatus')} meta={reqs(filtered.length)} hasData={statusSlices.length > 0} noDataText={t('home.noData')}>
+          {/* Pie: tỉ lệ request ở từng khâu trong luồng việc. Bỏ stage rỗng để
+              legend không bị loãng. */}
+          <Pie
+            data={{
+              labels: statusSlices.map((s) => t('status.' + s.status)),
+              datasets: [{
+                data: statusSlices.map((s) => s.count),
+                // Màu trạng thái là bộ màu riêng (reserved), không lấy từ categorical.
+                backgroundColor: statusSlices.map((s) => getStatusColor(s.status).dot),
+                borderColor: '#fff',
+                borderWidth: 2,
+              }],
+            }}
+            options={pieOptions(filtered.length)}
+          />
         </ChartCard>
-        <ChartCard title={t('home.byBrand')} total={filtered.length} hasData={brands.length > 0} noDataText={t('home.noData')}>
-          <Doughnut data={brandData} options={doughnutOptions()} />
+
+        <ChartCard title={t('home.byBrand')} meta={pcs(totalQty)} hasData={byBrand.length > 0} noDataText={t('home.noData')}>
+          <div className={clickable} style={{ height: '100%' }}>
+            <Bar
+              data={oneSeries(byBrand.map((b) => b.label), byBrand.map((b) => b.qty))}
+              options={withCounts(byBrand, openDrill('brand', byBrand.map((b) => b.label)), 'bar')}
+              plugins={[valueLabels]}
+            />
+          </div>
         </ChartCard>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <ChartCard title={t('home.bySampleRoom')} total={filtered.length} hasData={rooms.length > 0} noDataText={t('home.noData')}>
-          <Bar data={roomData} options={horizontalBarOptions()} />
+      {/* Hàng 2: mùa (area line) · phòng mẫu (doughnut) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
+        <ChartCard title={t('home.bySeason')} meta={pcs(totalQty)} hasData={bySeason.length > 0} noDataText={t('home.noData')}>
+          {/* Mùa là trục có thứ tự thời gian → area line cho thấy xu hướng giữa các mùa. */}
+          <div className={clickable} style={{ height: '100%' }}>
+            <Line
+              data={{
+                labels: bySeason.map((s) => s.label),
+                datasets: [{
+                  data: bySeason.map((s) => s.qty),
+                  borderColor: ONE_HUE,
+                  borderWidth: 2,
+                  backgroundColor: `${ONE_HUE}22`,
+                  fill: true,
+                  tension: 0.3,
+                  pointRadius: 5,
+                  pointHoverRadius: 7,
+                  pointBackgroundColor: ONE_HUE,
+                  pointBorderColor: '#fff',
+                  pointBorderWidth: 2,
+                }],
+              }}
+              options={withCounts(bySeason, openDrill('season', bySeason.map((s) => s.label)), 'line') as ChartOptions<'line'>}
+              plugins={[valueLabels as unknown as Plugin<'line'>]}
+            />
+          </div>
         </ChartCard>
-        <ChartCard title={t('home.byMerchandiser')} total={filtered.length} hasData={mers.length > 0} noDataText={t('home.noData')}>
-          <Bar data={merData} options={horizontalBarOptions()} />
+
+        <ChartCard title={t('home.bySampleRoom')} meta={pcs(totalQty)} hasData={byRoom.length > 0} noDataText={t('home.noData')}>
+          {/* Ít hạng mục + part-to-whole (mẫu chia cho các phòng) → doughnut. */}
+          <div className={clickable} style={{ height: '100%' }}>
+            <Doughnut
+              data={{
+                labels: byRoom.map((r) => r.label),
+                datasets: [{
+                  data: byRoom.map((r) => r.qty),
+                  backgroundColor: byRoom.map((r) => hueOf.room(r.label)),
+                  borderColor: '#fff',
+                  borderWidth: 2,
+                }],
+              }}
+              options={withCounts(byRoom, openDrill('sampleRoom', byRoom.map((r) => r.label)), 'doughnut') as ChartOptions<'doughnut'>}
+            />
+          </div>
         </ChartCard>
-        <ChartCard title={t('home.chartStyleTitle')} total={style.counts.reduce((a, b) => a + b, 0)} hasData={style.labels.length > 0} noDataText={t('home.noData')}>
-          <Bar data={styleData} options={barOptions()} />
-        </ChartCard>
+
       </div>
+
+      {/* Hàng 3: chi phí (tách theo loại tiền) */}
+      <div className="grid grid-cols-1 gap-3">
+        {canViewCost && (
+        <ChartCard
+          title={t('home.byCost')}
+          meta=""
+          height={340}
+          hasData={costByRequest.length > 0}
+          noDataText={t('home.noData')}
+          action={
+            currencies.length > 1 ? (
+              <Select
+                size="small"
+                value={activeCurrency}
+                onChange={setCurrency}
+                style={{ width: 92 }}
+                options={currencies.map(([c]) => ({ label: c, value: c }))}
+              />
+            ) : undefined
+          }
+        >
+          <div className="flex h-full flex-col">
+            {/* Mỗi loại tiền một ô số riêng — cộng gộp 2 loại tiền là vô nghĩa. */}
+            <div className="flex flex-wrap gap-x-8 gap-y-2 pb-3 mb-1 border-b border-gray-100">
+              {currencies.map(([cur, sum]) => (
+                <div key={cur}>
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{cur}</p>
+                  <p className="text-lg font-bold tabular-nums text-gray-900">{sum.toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-baseline justify-between mb-1">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">
+                {t('home.costByRequest', { currency: activeCurrency ?? '' })}
+              </p>
+              <p className="text-[11px] text-gray-400 tabular-nums">{reqs(costByRequest.length)}</p>
+            </div>
+            {/* Mỗi dòng một request: bar nền cho độ lớn, số tiền in đầy đủ để đọc
+                chính xác. Bấm dòng → mở chi tiết request. */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-50">
+              {costByRequest.map((r) => (
+                <div
+                  key={r.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => router.push(`/requests/${r.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') router.push(`/requests/${r.id}`);
+                  }}
+                  className="grid grid-cols-[minmax(140px,1.1fr)_2fr_minmax(120px,auto)] items-center gap-3 py-1.5 px-1 cursor-pointer hover:bg-gray-50"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-gray-900">{r.styleNo}</p>
+                    <p className="truncate text-[11px] text-gray-400">
+                      {r.brand}
+                      {r.buyerDate ? ` · ${dayjs(r.buyerDate).format('DD/MM/YYYY')}` : ''}
+                    </p>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-100">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${costMax ? (r.cost / costMax) * 100 : 0}%`, background: ONE_HUE }}
+                    />
+                  </div>
+                  <p className="text-right text-sm font-semibold tabular-nums text-gray-900">
+                    {r.cost.toLocaleString()}
+                    <span className="ml-1.5 text-[11px] font-normal text-gray-400">{activeCurrency}</span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </ChartCard>
+        )}
+      </div>
+
+      <DrillDownModal state={drill} requests={filtered} onClose={() => setDrill(null)} />
     </div>
   );
 };

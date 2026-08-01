@@ -5,7 +5,7 @@ import { Timeline, type DataItem, type DataGroup, type TimelineOptions } from 'v
 import { DataSet } from 'vis-data';
 import 'vis-timeline/styles/vis-timeline-graph2d.min.css';
 import './timeline.css';
-import type { TimelineMode } from '@/lib/domain/workProgress';
+import type { TimelineMode } from '@/lib/domain/schedule';
 
 interface TimelineViewProps {
   items: DataItem[];

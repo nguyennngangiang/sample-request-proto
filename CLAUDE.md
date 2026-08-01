@@ -48,7 +48,7 @@ Scope is driven by `requestScope` (`['Pattern','SMV','Sample']`) plus the assign
 
 [lib/types.ts](lib/types.ts): `SampleRequest` is the flat record used in tables; `DetailedRequest` extends it with fields the detail page synthesizes on the fly (`enrichRequest` in [app/requests/[id]/page.tsx](app/requests/[id]/page.tsx) fabricates category/activity-log/color-matrix defaults for base records that lack them). Per-department fields on `SampleRequest`: `patternPic`/`smvPic` (assignees), `patternFiles`/`smvFiles`, finish dates, and `sampleAssignments` (per color-matrix-row maker assignment).
 
-### Work Progress module
+### Sewing Schedule module
 
 [lib/workProgress/](lib/workProgress/) + [app/work-progress](app/work-progress/page.tsx) is a self-contained Gantt-style timeline (vis-timeline) of sample-making workers, with its own types, sample data, and localStorage. `BRAND_COLORS` in [lib/workProgress/types.ts](lib/workProgress/types.ts) keys off the brand names used in `SAMPLE_REQUESTS`.
 

@@ -1,9 +1,34 @@
 // Dữ liệu ảo (seed) cho các danh sách dropdown của form.
 // CHỈ lib/db/seed.ts và lib/api/* nên import file này.
+import { Brand, SampleRoom } from '../domain/types';
+import { BRAND_COLORS, DEFAULT_BRAND_COLOR } from '../domain/schedule';
 
 export const SAMPLE_ROOMS = ['YIC ONE', 'YIC HA NAM', 'YIC QUY NINH', 'LINH DAM', 'SUB Clotech', 'SUB Dai Hung Thinh', 'SUB HY2', 'SUB Ivory', 'SUB Seyang', 'SUB Tien Vinh', 'SUB Other'];
 
 export const BRANDS = ['AETHER', 'COTOPAXI', 'DESCENTE', 'FIGS', 'FILA CHINA', 'HUCKBERRY', 'KOLON CHINA', 'KOLON SPORT', 'OV', 'RIDESTORE', 'TOPO DESIGN', 'VUORI', 'BLACK DIAMOND', 'MADROCK', 'OTHER'];
+
+// Palette dự phòng cho brand chưa có màu trong BRAND_COLORS. Gán theo index (không random)
+// để mỗi lần seed đều ra cùng một kết quả.
+const FALLBACK_PALETTE = ['#5b7fa8', '#a8735b', '#6f8a5b', '#8a5b7f', '#5b8a8a', '#8a7f5b'];
+
+const darken = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  const mix = (c: number) => Math.max(0, Math.round(c * 0.82));
+  return `#${[mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255)].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+};
+
+export const BRAND_LIST: Brand[] = BRANDS.map((name, i) => {
+  const known = BRAND_COLORS[name];
+  if (known) return { name, color: known.color, border: known.border, active: true };
+  const color = name === 'OTHER' ? DEFAULT_BRAND_COLOR.color : FALLBACK_PALETTE[i % FALLBACK_PALETTE.length];
+  return { name, color, border: darken(color), active: true };
+});
+
+export const ROOM_LIST: SampleRoom[] = SAMPLE_ROOMS.map((name) => ({
+  name,
+  kind: name.startsWith('SUB ') ? 'subcon' : 'internal',
+  active: true,
+}));
 
 export const MAIN_CATEGORIES = ['Top', 'Bottom', 'Outerwear', 'Dresses / One-Pieces', 'Accessory', 'Others'];
 
@@ -24,12 +49,16 @@ export const SAMPLE_TYPE_GROUPS = [
   { name: 'Fit', items: ['Fit 1', 'Fit 2', 'Fit 3', 'Fit 4', 'Fit 5'] },
   { name: 'SMS', items: ['Adoption SMS', 'Bulk SMS'] },
   { name: 'QC', items: ['QC 1', 'QC 2', 'QC 3', 'QC 4', 'QC 5'] },
-  { name: 'Other', items: ['Wear Test', 'Tested Sample', 'MKI', 'Tailoring Sample', 'PPS', 'ROS', 'TOP', 'Gift', 'Influencer'] },
+  { name: 'Tailoring Sample', items: ['Tailoring Sample 1', 'Tailoring Sample 2', 'Tailoring Sample 3', 'Tailoring Sample 4', 'Tailoring Sample 5'] },
+  { name: 'PPS/ROS', items: ['PPS/ROS 1', 'PPS/ROS 2', 'PPS/ROS 3'] },
+  { name: 'TOP', items: ['TOP 1', 'TOP 2', 'TOP 3'] },
+  { name: 'Block', items: ['Block 1', 'Block 2', 'Block 3', 'Block 4', 'Block 5'] },
+  { name: 'Other', items: ['Wear Test', 'Tested Sample', 'Marketing/Photoshoot', 'Gift', 'Influencer', 'Size Set'] },
 ];
 
 export const REQUEST_SCOPE_OPTIONS = ['Pattern', 'SMV', 'Sample'];
 
-export const PATTERN_OPTIONS = ['Buyer Original', 'Reference Pattern', 'Grading', 'Padding Modify', 'Not Available'];
+export const PATTERN_OPTIONS = ['Mini marker/HPGL', '3D', 'Grading', 'Pattern Modify', 'Padding/Down Weight Modify'];
 
 export const CODE_MAP: Record<string, Record<string, string>> = {
   'Seamsealing': { JKT: 'SAJ', Pant: 'SAP' },

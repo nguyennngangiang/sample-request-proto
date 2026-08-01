@@ -4,9 +4,11 @@ export type Role =
   | 'pattern-staff'
   | 'smv-manager'
   | 'smv-staff'
-  | 'sample-manager';
+  | 'sample-manager'
+  // Quản trị danh mục (brand, sample room…). Không tham gia luồng request.
+  | 'sample-admin';
 
-export type Dept = 'pattern' | 'smv' | 'sample' | 'merchandiser';
+export type Dept = 'pattern' | 'smv' | 'sample' | 'merchandiser' | 'admin';
 
 export interface Session {
   role: Role;
@@ -30,6 +32,7 @@ export const ROLE_OPTIONS: RoleOption[] = [
   { role: 'smv-manager', title: 'SMV Manager', desc: '', dept: 'smv', color: '#3f6fb0' },
   { role: 'smv-staff', title: 'SMV Staff', desc: '', dept: 'smv', color: '#3f6fb0' },
   { role: 'sample-manager', title: 'Sample Manager', desc: '', dept: 'sample', color: '#c98a2e' },
+  { role: 'sample-admin', title: 'Sample Admin', desc: '', dept: 'admin', color: '#4b5560' },
 ];
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -39,6 +42,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   'smv-manager': 'SMV · Manager',
   'smv-staff': 'SMV · Staff',
   'sample-manager': 'Sample · Manager',
+  'sample-admin': 'Sample · Admin',
 };
 
 export function parseSession(raw: string | null): Session | null {

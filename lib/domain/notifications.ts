@@ -30,7 +30,8 @@ export function daysUntil(iso: string): number {
 /** Sinh thông báo "hàng sắp về" từ danh sách request. */
 export function buildNotifications(requests: SampleRequest[]): AppNotification[] {
   return requests
-    .filter((r) => !etaReached(r.fabricEta) && daysUntil(r.fabricEta) <= DAYS_AHEAD)
+    // Đã xác nhận vải về thì thôi nhắc, kể cả khi ETA còn ở tương lai (về sớm).
+    .filter((r) => !r.fabricReceivedDate && !etaReached(r.fabricEta) && daysUntil(r.fabricEta) <= DAYS_AHEAD)
     .map((r) => ({
       id: r.id,
       requestId: r.id,

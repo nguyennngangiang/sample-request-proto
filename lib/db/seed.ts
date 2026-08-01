@@ -8,9 +8,8 @@ import {
   SUB_CATEGORY_MAP, SAMPLE_TYPE_GROUPS, REQUEST_SCOPE_OPTIONS, PATTERN_OPTIONS, CODE_MAP,
 } from '../mock/options';
 import {
-  MERCHANDISERS, PATTERN_STAFF, PATTERN_MANAGERS, SMV_STAFF, SMV_MANAGERS, SAMPLE_STAFF, SAMPLE_MANAGERS, SAMPLE_MANAGER_ZONES, SAMPLE_ADMINS,
+  MERCHANDISERS, PATTERN_STAFF, PATTERN_MANAGERS, SMV_STAFF, SMV_MANAGERS, SAMPLE_STAFF, SAMPLE_MANAGERS, SAMPLE_MANAGER_ROOMS, SAMPLE_ADMINS,
 } from '../mock/people';
-import { getSampleWorkProgress } from '../mock/workProgress';
 import { DB_KEYS, dbRead, dbWrite } from './index';
 
 // Đổi version để buộc seed lại (reset toàn bộ dữ liệu ảo về mock ban đầu).
@@ -18,7 +17,13 @@ import { DB_KEYS, dbRead, dbWrite } from './index';
 // v3: brand/sample room thành danh mục có màu + trạng thái (CRUD ở /settings/*), thêm Sample Admin.
 // v4: request có requestCost + requestCurrency (cho chart Cost ở dashboard).
 // v5: bỏ 9 record trùng (cùng styleNo, khác id) + MỌI request đều có cost/currency.
-export const SEED_VERSION = 'v5';
+// v6: cost tách 3 hạng mục (printCost / fabricTrimCost / samplingCost), bỏ requestCost.
+// v7: thêm fabricReceivedDate / trimReceivedDate (status 'Waiting Fabric/Trim' giờ do
+//     Sample Manager xác nhận nhận hàng, không suy ra từ ETA). 4 record để chưa nhận đủ.
+// v8: BỎ collection db:workProgress — Sewing Schedule (Gantt) nay suy ra từ chính request
+//     (sampleAssignments + sampleManagerInput). Pool công nhân may mẫu đổi thành người thật,
+//     PeoplePools.sampleManagerZones → sampleManagerRooms (tên phòng mẫu).
+export const SEED_VERSION = 'v8';
 
 export function buildFormOptions(): FormOptions {
   return {
@@ -48,7 +53,7 @@ export function buildPeoplePools(): PeoplePools {
     sampleStaff: SAMPLE_STAFF,
     sampleManagers: SAMPLE_MANAGERS,
     sampleAdmins: SAMPLE_ADMINS,
-    sampleManagerZones: SAMPLE_MANAGER_ZONES,
+    sampleManagerRooms: SAMPLE_MANAGER_ROOMS,
   };
 }
 
@@ -63,6 +68,5 @@ export function ensureSeeded(): void {
   dbWrite(DB_KEYS.requests, SAMPLE_REQUESTS);
   dbWrite(DB_KEYS.options, buildFormOptions());
   dbWrite(DB_KEYS.pools, buildPeoplePools());
-  dbWrite(DB_KEYS.workProgress, getSampleWorkProgress());
   dbWrite(DB_KEYS.seeded, SEED_VERSION);
 }

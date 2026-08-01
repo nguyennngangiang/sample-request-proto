@@ -1,14 +1,18 @@
-import { WorkerZone } from './workProgress';
-
-// Thứ tự quan trọng: đây là danh sách trạng thái chuẩn (canonical order).
+// Thứ tự quan trọng: đây là danh sách trạng thái chuẩn (canonical order) và khớp đúng
+// STATUS_ORDER ở lib/domain/utils. SMV đo trên mẫu ĐÃ MAY nên 'Waiting SMV' là khâu
+// cuối, nằm sau 'Sewing Done' và trước 'Completed'.
 export type RequestStatus =
   | 'Waiting Fabric/Trim'
   | 'Waiting Pattern'
   | 'Ready to Sew'
   | 'In Sewing'
   | 'Sewing Done'
-  | 'Completed'
-  | 'Waiting SMV';
+  | 'Waiting SMV'
+  | 'Completed';
+
+export type Priority = 'High' | 'Medium' | 'Low';
+
+export type Difficulty = 'Easy' | 'Medium' | 'Hard';
 
 export interface SampleRequest {
   id: string;
@@ -18,13 +22,21 @@ export interface SampleRequest {
   sampleRoom: string;
   inCharge: string;
   office?: string; // Văn phòng của người tạo (YIC ONE / YIC KOREA) — lấy từ hồ sơ người dùng.
-  // Chi phí request do MER nhập (chuỗi vì form cho gõ dấu phân cách) + loại tiền.
+  // Chi phí request do MER nhập, tách 3 hạng mục (chuỗi vì form cho gõ dấu phân cách).
+  // Cả 3 dùng CHUNG requestCurrency; tổng = printCost + fabricTrimCost + samplingCost.
   // Không bao giờ cộng gộp 2 loại tiền khác nhau — xem chart Cost ở dashboard.
-  requestCost?: string;     // Chi phí mẫu (chuỗi số, cho phép , hoặc .).
-  requestCurrency?: string; // Đơn vị tiền (KRW / VND / USD).
+  printCost?: string;       // In / thêu / đục lỗ rập / chần bông.
+  fabricTrimCost?: string;  // Vải / phụ liệu.
+  samplingCost?: string;    // May mẫu — CHỈ subcon (phòng mẫu tên bắt đầu bằng 'SUB').
+  requestCurrency?: string; // Đơn vị tiền dùng cho cả 3 (KRW / VND / USD).
   buyerDate: string;
+  // ETA = ngày DỰ KIẾN hàng về (MER nhập). Không dùng để tính status.
   fabricEta: string;
   trimEta: string;
+  // Ngày hàng về THẬT — Sample Manager bấm xác nhận ở tab Sample. Có giá trị = đã về.
+  // Stage 'Waiting Fabric/Trim' chỉ mở khoá khi CẢ HAI đã được xác nhận (materialsReceived).
+  fabricReceivedDate?: string;
+  trimReceivedDate?: string;
   smvRequested: boolean;
   smvUploaded: boolean;
   patternAssigned: boolean;
@@ -58,9 +70,17 @@ export interface SampleRequest {
   smvRemark?: string;
   // Remark của phòng Sample (HTML từ RichTextEditor, giống patternRemark/smvRemark).
   sampleRemark?: string;
-  // Mức ưu tiên riêng của từng phòng. Sample dùng sampleManagerInput.priority.
-  patternPriority?: SamplePriority;
-  smvPriority?: SamplePriority;
+  // Ghi chú NỘI BỘ của từng phòng — CHỈ người trong phòng đó (và Sample Admin) xem được.
+  // Khác với patternRemark/smvRemark/sampleRemark ở trên: các trường đó là ghi chú GỬI CHO
+  // MER nên mọi phòng đều đọc được. Xem canSeeInternalRemark() ở lib/domain/permissions.
+  patternInternalRemark?: string;
+  smvInternalRemark?: string;
+  sampleInternalRemark?: string;
+  // Mức ưu tiên riêng của từng phòng. Sample dùng sampleManagerInput
+  patternPriority?: Priority;
+  smvPriority?: Priority;
+  patternDifficulty?: Difficulty;
+  smvDifficulty?: Difficulty;
   patternFinishDate?: string;
   smvFinishDate?: string;
   patternFiles?: string[];
@@ -71,10 +91,9 @@ export interface SampleRequest {
   sampleManagerInput?: SampleManagerInput;
 }
 
-export type SamplePriority = 'High' | 'Medium' | 'Low';
-
 export interface SampleManagerInput {
-  priority?: SamplePriority;
+  priority?: Priority;
+  difficulty?: Difficulty;
   estimatedSmv?: number;               // giờ/pcs
   actualSampleSewingDate?: string;     // 'YYYY-MM-DD'
   startTime?: string;                  // 'HH:mm'
@@ -135,7 +154,7 @@ export interface FilterState {
 
 // ---- Danh mục do Sample Admin quản lý (CRUD ở /settings/*) ----
 
-/** Brand. `color`/`border` dùng cho bar ở Work Progress — một nguồn duy nhất. */
+/** Brand. `color`/`border` dùng cho bar ở Sewing Schedule — một nguồn duy nhất. */
 export interface Brand {
   name: string;
   color: string;
@@ -177,6 +196,7 @@ export interface PeoplePools {
   sampleStaff: string[];
   sampleManagers: string[];
   sampleAdmins: string[];
-  // Mỗi Sample Manager (theo identity) phụ trách 1 khu (zone) trong Work Progress.
-  sampleManagerZones: Record<string, WorkerZone>;
+  // Mỗi Sample Manager (theo identity) phụ trách 1 PHÒNG MẪU — chỉ sửa được lịch may
+  // của phòng đó ở Sewing Schedule. Giá trị là tên phòng trong danh mục (FormOptions.roomList).
+  sampleManagerRooms: Record<string, string>;
 }

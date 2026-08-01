@@ -1,5 +1,6 @@
 import { SampleRequest } from './types';
 import { Role, Session, Dept } from './session';
+import { computeStatus } from './utils';
 
 export type Action =
   | 'create'
@@ -10,29 +11,33 @@ export type Action =
   | 'editSmv'
   | 'uploadSmvFile'
   | 'assignSample'
+  // Xác nhận vải/phụ liệu đã về (mở khoá stage 'Waiting Fabric/Trim').
+  | 'confirmMaterialReceipt'
   // Remark theo phòng: manager VÀ staff được assign đều soạn được (khác với
   // editPattern/editSmv/assignSample vốn chỉ dành cho manager).
   | 'editPatternRemark'
   | 'editSmvRemark'
   | 'editSampleRemark'
   // Quản lý danh mục (brand, sample room) ở /settings/*.
-  | 'manageOptions';
+  | 'manageOptions'
+  // Xem chi phí theo TỪNG request (thông tin thương mại) ở dashboard.
+  | 'viewCostByRequest';
 
 const ALL_ACTIONS: Action[] = [
   'create', 'editBasic', 'deleteRequest',
   'editPattern', 'uploadPatternFile', 'editPatternRemark',
   'editSmv', 'uploadSmvFile', 'editSmvRemark',
-  'assignSample', 'editSampleRemark',
-  'manageOptions',
+  'assignSample', 'editSampleRemark', 'confirmMaterialReceipt',
+  'manageOptions', 'viewCostByRequest',
 ];
 
 const CAPS: Record<Role, Action[]> = {
   'mer': ['create', 'editBasic', 'deleteRequest'],
-  'pattern-manager': ['editPattern', 'uploadPatternFile', 'editPatternRemark'],
+  'pattern-manager': ['editPattern', 'uploadPatternFile', 'editPatternRemark', 'viewCostByRequest'],
   'pattern-staff': ['uploadPatternFile', 'editPatternRemark'],
-  'smv-manager': ['editSmv', 'uploadSmvFile', 'editSmvRemark'],
+  'smv-manager': ['editSmv', 'uploadSmvFile', 'editSmvRemark', 'viewCostByRequest'],
   'smv-staff': ['uploadSmvFile', 'editSmvRemark'],
-  'sample-manager': ['assignSample', 'editSampleRemark'],
+  'sample-manager': ['assignSample', 'editSampleRemark', 'confirmMaterialReceipt', 'viewCostByRequest'],
   // Sample Admin = toàn quyền: làm được mọi thứ của mọi phòng, không giới hạn.
   'sample-admin': ALL_ACTIONS,
 };
@@ -78,11 +83,24 @@ export function ownsRequest(session: Session, r: SampleRequest): boolean {
   return inScope(r, dept) && isAssignedTo(r, dept, session.identity);
 }
 
+/**
+ * Ghi chú NỘI BỘ của phòng `dept` có được hiển thị cho người đang đăng nhập không.
+ * Điều kiện là THUỘC PHÒNG, không phải được assign — nhân viên chưa được giao việc vẫn
+ * đọc được ghi chú nội bộ của phòng mình (sửa thì vẫn cần ownsRequest như các remark khác).
+ * MER không xem được; Sample Admin (toàn quyền) xem được của mọi phòng.
+ */
+export function canSeeInternalRemark(session: Session, dept: Dept): boolean {
+  if (session.role === 'sample-admin') return true;
+  return deptOf(session.role) === dept;
+}
+
 export type ViewKey = 'public' | 'my' | 'dept';
 
 // Lọc request theo phiên đăng nhập + mục nav.
 // - Public Tracking: MỌI role xem toàn bộ request (chỉ xem bảng, không bấm vào chi tiết).
 // - My Requests: Merchandiser → chỉ RQ do chính mình tạo/phụ trách (inCharge); Manager → toàn bộ RQ của phòng mình; Staff → chỉ RQ assign cho mình.
+//   Riêng Sample Manager → hàng chờ may: mọi RQ có status 'Ready to Sew' (vải/phụ liệu đã về,
+//   pattern đã xong) — đó chính là việc phải xếp lịch may.
 export function filterForView(session: Session, view: ViewKey, requests: SampleRequest[]): SampleRequest[] {
   if (view === 'public') return requests;
 
@@ -94,6 +112,7 @@ export function filterForView(session: Session, view: ViewKey, requests: SampleR
   // assign (staff cũng thấy được việc của cả phòng). Mer không có phạm vi phòng
   // trong luồng → xem tất cả.
   if (view === 'dept') return requests.filter((r) => inScope(r, dept));
+  if (session.role === 'sample-manager') return requests.filter((r) => computeStatus(r) === 'Ready to Sew');
   if (session.role === 'mer') return requests.filter((r) => r.inCharge === session.identity);
   if (session.role.endsWith('manager')) return requests.filter((r) => inScope(r, dept));
   return requests.filter((r) => inScope(r, dept) && isAssignedTo(r, dept, session.identity));

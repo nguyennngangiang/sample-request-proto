@@ -66,7 +66,7 @@ export default function BrandsPage() {
 
   const usageOf = (name: string) => (requests ?? []).filter((r) => r.brand === name).length;
 
-  // `border` (màu viền bar ở Work Progress) luôn suy ra từ màu chính, không bắt người dùng nhập.
+  // `border` (màu viền bar ở Sewing Schedule) luôn suy ra từ màu chính, không bắt người dùng nhập.
   const withBorder = (list: Brand[]) => list.map((b) => ({ ...b, border: darken(b.color) }));
   const save = (list: Brand[]) => saveFormOptions({ brandList: withBorder(list) });
 

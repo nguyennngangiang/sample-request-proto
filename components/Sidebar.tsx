@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { Layout as AntLayout, Menu, Avatar, Button, Tooltip } from 'antd';
 import {
   UnorderedListOutlined, LogoutOutlined, FieldTimeOutlined, DashboardOutlined, TagsOutlined, HomeOutlined,
-  MenuFoldOutlined, MenuUnfoldOutlined,
+  MenuFoldOutlined, MenuUnfoldOutlined, DatabaseOutlined,
 } from '@ant-design/icons';
 import { Session } from '@/lib/domain/session';
 import { can } from '@/lib/domain/permissions';
@@ -20,23 +20,28 @@ const Sidebar = ({ session }: { session: Session }) => {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
 
+  // Nhóm danh mục — chỉ role có quyền mới thấy; gom vào submenu 'Master Data' xổ xuống.
+  const masterDataChildren = can(session.role, 'manageOptions')
+    ? [
+        { key: '/settings/brands', icon: <TagsOutlined />, label: t('nav.brands') },
+        { key: '/settings/sample-rooms', icon: <HomeOutlined />, label: t('nav.sampleRooms') },
+      ]
+    : [];
+
   const menuItems = [
     { key: '/dashboard', icon: <DashboardOutlined />, label: t('nav.dashboard') },
     { key: '/', icon: <UnorderedListOutlined />, label: t('nav.publicTracking') },
     { key: '/work-progress', icon: <FieldTimeOutlined />, label: t('nav.workProgress') },
-    // Quản lý danh mục — chỉ role có quyền mới thấy.
-    ...(can(session.role, 'manageOptions')
-      ? [
-          { key: '/settings/brands', icon: <TagsOutlined />, label: t('nav.brands') },
-          { key: '/settings/sample-rooms', icon: <HomeOutlined />, label: t('nav.sampleRooms') },
-        ]
+    ...(masterDataChildren.length
+      ? [{ key: 'master-data', icon: <DatabaseOutlined />, label: t('nav.masterData'), children: masterDataChildren }]
       : []),
   ];
 
   // Khớp theo đường dẫn dài nhất; '/' là mặc định cho các route không có trong menu.
+  // Submenu chỉ là nhóm (key không phải route) nên chỉ xét các item lá.
+  const leafKeys = menuItems.flatMap((m) => m.children?.map((c) => c.key) ?? [m.key]);
   const selectedKey =
-    menuItems
-      .map((m) => m.key)
+    leafKeys
       .filter((k) => k !== '/' && pathname.startsWith(k))
       .sort((a, b) => b.length - a.length)[0] ?? '/';
 
@@ -61,7 +66,7 @@ const Sidebar = ({ session }: { session: Session }) => {
             type="button"
             onClick={() => setCollapsed(false)}
             className="h-14 flex items-center justify-center border-b border-gray-200 hover:bg-gray-50 transition-colors cursor-pointer text-gray-600"
-            aria-label="Expand sidebar"
+            aria-label={t('nav.expandSidebar')}
           >
             <MenuUnfoldOutlined />
           </button>
@@ -69,7 +74,7 @@ const Sidebar = ({ session }: { session: Session }) => {
           <div className="h-14 flex items-center border-b border-gray-200">
             <button
               type="button"
-              onClick={() => router.push('/')}
+              onClick={() => router.push('/dashboard')}
               className="flex-1 min-w-0 flex items-center gap-2 px-4 h-full text-left hover:bg-gray-50 transition-colors cursor-pointer"
             >
               <div className="w-7 h-7 rounded-lg bg-gray-900 text-white flex items-center justify-center font-bold text-sm shrink-0">
@@ -81,7 +86,7 @@ const Sidebar = ({ session }: { session: Session }) => {
               type="button"
               onClick={() => setCollapsed(true)}
               className="px-3 h-full text-gray-500 hover:bg-gray-50 transition-colors cursor-pointer"
-              aria-label="Collapse sidebar"
+              aria-label={t('nav.collapseSidebar')}
             >
               <MenuFoldOutlined />
             </button>
@@ -93,6 +98,7 @@ const Sidebar = ({ session }: { session: Session }) => {
             mode="inline"
             inlineCollapsed={collapsed}
             selectedKeys={[selectedKey]}
+            defaultOpenKeys={pathname.startsWith('/settings') ? ['master-data'] : []}
             onClick={(e) => router.push(e.key)}
             style={{ borderInlineEnd: 'none' }}
             items={menuItems}

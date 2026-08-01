@@ -19,10 +19,12 @@ import {
 import { Bar, Doughnut, Line, Pie } from 'react-chartjs-2';
 import type { ChartOptions, Plugin, ChartEvent, ActiveElement } from 'chart.js';
 import { SampleRequest } from '@/lib/domain/types';
-import { CHART_PALETTE, computeStatus, getStatusColor, STATUS_ORDER } from '@/lib/domain/utils';
+import { CHART_PALETTE, computeStatus, getStatusColor, STATUS_ORDER, totalCost } from '@/lib/domain/utils';
 import type { RequestStatus } from '@/lib/domain/types';
 import DrillDownModal, { qtyOf, type DrillState, type DrillDim } from '@/components/DrillDownModal';
 import { useI18n } from '@/lib/i18n/context';
+import { useSession } from '@/lib/hooks/useSession';
+import { can } from '@/lib/domain/permissions';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, PointElement, LineElement, Filler, Tooltip, Legend);
 
@@ -39,9 +41,6 @@ function filterByRange(requests: SampleRequest[], range: DateRange): SampleReque
     return d.isValid() && !d.isBefore(dayjs(from), 'day') && !d.isAfter(dayjs(to), 'day');
   });
 }
-
-/** Chi phí dạng số (form cho gõ dấu phân cách nên phải bóc ký tự lạ). */
-const costOf = (r: SampleRequest) => Number(String(r.requestCost ?? '').replace(/[^\d.]/g, '')) || 0;
 
 // Gom theo một chiều: trả về nhãn + số request + tổng pcs, sắp theo pcs giảm dần.
 function groupBy(requests: SampleRequest[], pick: (r: SampleRequest) => string) {
@@ -268,7 +267,7 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   const currencies = useMemo(() => {
     const agg = new Map<string, number>();
     for (const r of filtered) {
-      const c = costOf(r);
+      const c = totalCost(r);
       if (!c) continue;
       const cur = r.requestCurrency || '—';
       agg.set(cur, (agg.get(cur) ?? 0) + c);
@@ -285,13 +284,13 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   const costByRequest = useMemo(() => {
     if (!activeCurrency) return [];
     return filtered
-      .filter((r) => (r.requestCurrency || '—') === activeCurrency && costOf(r) > 0)
+      .filter((r) => (r.requestCurrency || '—') === activeCurrency && totalCost(r) > 0)
       .map((r) => ({
         id: r.id,
         styleNo: r.styleNo || '—',
         brand: r.brand,
         buyerDate: r.buyerDate,
-        cost: costOf(r),
+        cost: totalCost(r),
       }))
       .sort((a, b) => b.cost - a.cost);
   }, [filtered, activeCurrency]);
@@ -340,7 +339,9 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   };
 
   const clickable = 'cursor-pointer';
-
+  const { session } = useSession();
+  // Chi phí là thông tin thương mại → chỉ Manager & Admin (quyền viewCostByRequest) mới xem.
+  const canViewCost = !!session && can(session.role, 'viewCostByRequest');
   return (
     <div className="mb-4">
       {/* Hàng 1: trạng thái (dải pipeline part-to-whole) + brand (bar ngang) */}
@@ -424,6 +425,7 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
 
       {/* Hàng 3: chi phí (tách theo loại tiền) */}
       <div className="grid grid-cols-1 gap-3">
+        {canViewCost && (
         <ChartCard
           title={t('home.byCost')}
           meta=""
@@ -494,6 +496,7 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
             </div>
           </div>
         </ChartCard>
+        )}
       </div>
 
       <DrillDownModal state={drill} requests={filtered} onClose={() => setDrill(null)} />

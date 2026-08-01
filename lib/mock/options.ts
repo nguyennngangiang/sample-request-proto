@@ -1,7 +1,7 @@
 // Dữ liệu ảo (seed) cho các danh sách dropdown của form.
 // CHỈ lib/db/seed.ts và lib/api/* nên import file này.
 import { Brand, SampleRoom } from '../domain/types';
-import { BRAND_COLORS, DEFAULT_BRAND_COLOR } from '../domain/workProgress';
+import { BRAND_COLORS, DEFAULT_BRAND_COLOR } from '../domain/schedule';
 
 export const SAMPLE_ROOMS = ['YIC ONE', 'YIC HA NAM', 'YIC QUY NINH', 'LINH DAM', 'SUB Clotech', 'SUB Dai Hung Thinh', 'SUB HY2', 'SUB Ivory', 'SUB Seyang', 'SUB Tien Vinh', 'SUB Other'];
 
@@ -49,12 +49,16 @@ export const SAMPLE_TYPE_GROUPS = [
   { name: 'Fit', items: ['Fit 1', 'Fit 2', 'Fit 3', 'Fit 4', 'Fit 5'] },
   { name: 'SMS', items: ['Adoption SMS', 'Bulk SMS'] },
   { name: 'QC', items: ['QC 1', 'QC 2', 'QC 3', 'QC 4', 'QC 5'] },
-  { name: 'Other', items: ['Wear Test', 'Tested Sample', 'MKT', 'Tailoring Sample', 'PPS', 'ROS', 'TOP', 'Gift', 'Influencer'] },
+  { name: 'Tailoring Sample', items: ['Tailoring Sample 1', 'Tailoring Sample 2', 'Tailoring Sample 3', 'Tailoring Sample 4', 'Tailoring Sample 5'] },
+  { name: 'PPS/ROS', items: ['PPS/ROS 1', 'PPS/ROS 2', 'PPS/ROS 3'] },
+  { name: 'TOP', items: ['TOP 1', 'TOP 2', 'TOP 3'] },
+  { name: 'Block', items: ['Block 1', 'Block 2', 'Block 3', 'Block 4', 'Block 5'] },
+  { name: 'Other', items: ['Wear Test', 'Tested Sample', 'Marketing/Photoshoot', 'Gift', 'Influencer', 'Size Set'] },
 ];
 
 export const REQUEST_SCOPE_OPTIONS = ['Pattern', 'SMV', 'Sample'];
 
-export const PATTERN_OPTIONS = ['Mini marker', '3D', 'Grading', 'Pattern Modify'];
+export const PATTERN_OPTIONS = ['Mini marker/HPGL', '3D', 'Grading', 'Pattern Modify', 'Padding/Down Weight Modify'];
 
 export const CODE_MAP: Record<string, Record<string, string>> = {
   'Seamsealing': { JKT: 'SAJ', Pant: 'SAP' },

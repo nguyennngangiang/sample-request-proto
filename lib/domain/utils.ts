@@ -29,14 +29,17 @@ export const dateTimeReached = (date?: string, time?: string): boolean => {
 };
 
 /**
- * Thứ tự LUỒNG VIỆC — dùng để sort cột Status, dựng bộ lọc và tính progress dots.
- * Khác với thứ tự khai báo trong union `RequestStatus`: 'Waiting SMV' phải nằm sớm
- * (giữa Fabric/Trim và Pattern) vì chỉ số trong danh sách này quyết định stage nào
- * đã đi qua — để nó ở cuối sẽ khiến request đang chờ SMV bị coi là đã may xong.
+ * Waiting Fabric/Trim → Waiting Pattern → Ready to Sew → In Sewing → Sewing Done → Waiting SMV → Completed
  */
 export const STATUS_ORDER: RequestStatus[] = [
-  'Waiting Fabric/Trim', 'Waiting SMV', 'Waiting Pattern', 'Ready to Sew', 'In Sewing', 'Sewing Done', 'Completed',
+  'Waiting Fabric/Trim', 'Waiting Pattern', 'Ready to Sew', 'In Sewing', 'Sewing Done', 'Waiting SMV', 'Completed',
 ];
+
+/**
+ * Waiting Fabric/Trim is resolved when both fabric and trim are received (confirmed by Sample Manager).
+ */
+export const materialsReceived = (r: SampleRequest): boolean =>
+  !!r.fabricReceivedDate && !!r.trimReceivedDate;
 
 /** Đã xong khâu may / đã hoàn tất thì không còn tính trễ hạn. */
 export const FINISHED_STATUSES: RequestStatus[] = ['Sewing Done', 'Completed'];
@@ -44,11 +47,15 @@ export const FINISHED_STATUSES: RequestStatus[] = ['Sewing Done', 'Completed'];
 /**
  * Stage hiện tại của request. Các stage cuối lấy từ ngày + giờ thực tế do Sample Manager
  * nhập ở Manager Input (`sampleManagerInput`):
- *   - đã tới Actual Sample Finish Date + Finish Time:
- *       · nếu SMV & Pattern đều xong  → Completed
- *       · còn lại                     → Sewing Done
+ *   - đã tới Actual Sample Finish Date + Finish Time (đã may xong):
+ *       · SMV chưa xong                → Waiting SMV   (khâu cuối của luồng)
+ *       · SMV xong, Pattern chưa xong  → Waiting Pattern
+ *       · cả hai đều xong              → Completed
  *   - đã tới Actual Sample Sewing Date + Start Time → In Sewing
  * "Xong" của một phòng: không yêu cầu (không request/assign) hoặc đã upload kết quả.
+ * SMV KHÔNG được xét trước khi may xong — đo SMV cần có mẫu thật.
+ * 'Waiting Fabric/Trim' mở khoá bằng xác nhận nhận hàng của Sample Manager, KHÔNG theo ETA.
+ * Ngày thực tế (sewing/finish) vẫn được xét TRƯỚC: đã bắt đầu may thì hàng hiển nhiên đã về.
  */
 export const computeStatus = (r: SampleRequest): RequestStatus => {
   const si = r.sampleManagerInput;
@@ -56,18 +63,13 @@ export const computeStatus = (r: SampleRequest): RequestStatus => {
   const patternDone = !r.patternAssigned || r.patternUploaded;
 
   if (dateTimeReached(si?.actualSampleFinishDate, si?.finishTime)) {
-    return smvDone && patternDone ? 'Completed' : 'Sewing Done';
+    if (!smvDone) return 'Waiting SMV';
+    return patternDone ? 'Completed' : 'Waiting Pattern';
   }
   if (dateTimeReached(si?.actualSampleSewingDate, si?.startTime)) return 'In Sewing';
-  if (!etaReached(r.fabricEta) || !etaReached(r.trimEta)) return 'Waiting Fabric/Trim';
-  if (r.smvRequested && !r.smvUploaded && !r.patternUploaded) return 'Waiting SMV';
+  if (!materialsReceived(r)) return 'Waiting Fabric/Trim';
   if (r.patternAssigned && !r.patternUploaded) return 'Waiting Pattern';
   return 'Ready to Sew';
-};
-
-export const isOverdue = (r: SampleRequest, status: RequestStatus): boolean => {
-  if (status === 'Ready to Sew' || FINISHED_STATUSES.includes(status)) return false;
-  return new Date(r.buyerDate + 'T00:00:00').getTime() < TODAY.getTime();
 };
 
 export const getStatusColor = (status: RequestStatus): { dot: string; bg: string; text: string } => {
@@ -82,6 +84,17 @@ export const getStatusColor = (status: RequestStatus): { dot: string; bg: string
   };
   return colors[status];
 };
+
+/** Chuỗi tiền do MER gõ (cho phép , và .) → số. */
+export const parseCost = (s?: string): number =>
+  Number(String(s ?? '').replace(/[^\d.]/g, '')) || 0;
+
+/** Tổng chi phí request — 3 hạng mục cùng một loại tiền (requestCurrency). */
+export const totalCost = (r: SampleRequest): number =>
+  parseCost(r.printCost) + parseCost(r.fabricTrimCost) + (isSubconRoom(r.sampleRoom) ? parseCost(r.samplingCost) : 0);
+
+/** Phòng mẫu subcon — quy ước đặt tên: tên bắt đầu bằng 'SUB'. */
+export const isSubconRoom = (name?: string): boolean => !!name && name.startsWith('SUB');
 
 export const PALETTE = ['#1f8f63', '#3f6fb0', '#c98a2e', '#7d5ba6', '#b3372b', '#2c7a86', '#9a7b4f', '#5c6bc0', '#7a8b99', '#c2635a'];
 

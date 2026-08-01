@@ -2,7 +2,7 @@
  * lib/db — Tầng "database ảo" nằm trong localStorage.
  *
  * Đây là nơi duy nhất chạm trực tiếp vào localStorage. Toàn bộ dữ liệu ảo (requests,
- * option lists, person pools, work progress) được SEED vào đây một lần (xem ./seed) rồi CRUD
+ * option lists, person pools) được SEED vào đây một lần (xem ./seed) rồi CRUD
  * trực tiếp, mô phỏng một database thật. Lớp lib/api gọi các hàm ở đây (mock) hoặc gọi API thật.
  *
  * Mỗi "collection" = một khoá localStorage chứa JSON.
@@ -13,12 +13,10 @@ export const DB_KEYS = {
   requests: 'db:requests',      // SampleRequest[]
   options: 'db:options',        // FormOptions (các danh sách dropdown)
   pools: 'db:pools',            // PeoplePools (người theo phòng ban)
-  workProgress: 'db:workProgress', // WorkProgressData
 } as const;
 
 // Event phát ra khi một collection thay đổi — giữ tên cũ để các hook hiện có vẫn reactive.
 export const REQUESTS_CHANGED = 'sr:requests-changed';
-export const WORKPROGRESS_CHANGED = 'wp-changed';
 export const OPTIONS_CHANGED = 'sr:options-changed';
 
 /** Đọc một collection từ localStorage (SSR-safe). Trả `fallback` nếu chưa có / lỗi. */

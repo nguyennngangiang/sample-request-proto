@@ -2,7 +2,7 @@
 // CHỈ lib/db/seed.ts và lib/api/* nên import file này. Khi có API thật: xoá cả thư mục lib/mock.
 import { SampleRequest } from '../domain/types';
 
-export const SAMPLE_REQUESTS: SampleRequest[] = [
+const RAW_SAMPLE_REQUESTS: SampleRequest[] = [
   { id: 'SR-2026-5102', printCost: '14400000', fabricTrimCost: '33600000', requestCurrency: 'VND', brand: 'VUORI', season: '26SS', styleNo: 'VU-2607-014', sampleRoom: 'YIC ONE', inCharge: 'Mer A', office: 'YIC ONE', buyerDate: '2026-07-18', fabricEta: '2026-07-22', trimEta: '2026-07-10', smvRequested: true, smvUploaded: false, patternAssigned: true, patternUploaded: false, garmentType: 'Whole garment', pattern: ['Grading', 'Pattern Modify'], originalSample: true, files: ['techpack_VU-2607-014.pdf', 'reference_sample.jpg'], internalDate: '2026-07-15', requestScope: ['Pattern', 'SMV', 'Sample'], patternPic: 'Pattern Staff A', smvPic: 'SMV Staff A', mainCategory: 'Outerwear', subCategory: 'Jacket', constructionType: 'Padding', code: 'PAJ', sampleTypes: ['Proto 1'], colorMatrix: [{ color: 'Ivory', size: 'M', qty: 2 }, { color: 'Black', size: 'L', qty: 1 }], techpack: 'Ready', merRemark: 'Ưu tiên giao mẫu sớm cho buyer.', sampleAssignments: [{ makers: ['Sample Staff A'], assigned: '2026-07-20', start: '2026-08-05', due: '2026-08-07' }, { makers: ['Sample Staff B'], assigned: '2026-07-20', start: '2026-08-05', due: '2026-08-06' }], sampleManagerInput: { priority: 'High', difficulty: 'Medium', estimatedSmv: 4.5, actualSampleSewingDate: '2026-08-05', startTime: '08:00', estimatedSampleFinishDate: '2026-08-07', actualSampleFinishDate: '2026-08-07', finishTime: '17:00' } },
   { id: 'SR-2026-5088', printCost: '1689', fabricTrimCost: '3941', requestCurrency: 'USD', brand: 'DESCENTE', season: '26FW', styleNo: 'DC-2609-002', sampleRoom: 'YIC HA NAM', inCharge: 'Mer B', office: 'YIC ONE', buyerDate: '2026-07-05', fabricEta: '2026-06-28', trimEta: '2026-06-30', fabricReceivedDate: '2026-06-28', trimReceivedDate: '2026-06-30', smvRequested: true, smvUploaded: false, patternAssigned: true, patternUploaded: true, garmentType: 'Mock-up', pattern: ['Grading'], originalSample: false, files: ['specifications_DC-2609-002.doc'], internalDate: '2026-07-01', requestScope: ['Pattern', 'SMV'], patternPic: 'Pattern Staff B', smvPic: 'SMV Staff B', mainCategory: 'Outerwear', subCategory: 'Vest', constructionType: 'Down', code: 'DAJ', sampleTypes: ['Fit 1'], colorMatrix: [{ color: 'Navy', size: 'M', qty: 1 }], techpack: 'Ready', merRemark: '' },
   { id: 'SR-2026-5075', printCost: '15650000', fabricTrimCost: '37560000', samplingCost: '9390000', requestCurrency: 'VND', brand: 'COTOPAXI', season: '26SS', styleNo: 'CT-2606-041', sampleRoom: 'SUB Clotech', inCharge: 'Mer C', office: 'YIC ONE', buyerDate: '2026-07-22', fabricEta: '2026-06-20', trimEta: '2026-06-22', fabricReceivedDate: '2026-06-20', trimReceivedDate: '2026-06-22', smvRequested: false, smvUploaded: false, patternAssigned: true, patternUploaded: false, garmentType: 'Whole garment', pattern: ['Mini marker/HPGL'], originalSample: true, files: [], internalDate: '2026-07-18', requestScope: ['Pattern'], patternPic: 'Pattern Staff A', mainCategory: 'Bottom', subCategory: 'Pants', constructionType: 'Woven', code: 'WAP', sampleTypes: ['Proto 2'], colorMatrix: [{ color: 'Khaki', size: 'M', qty: 1 }], techpack: 'Ready', merRemark: '' },
@@ -28,3 +28,87 @@ export const SAMPLE_REQUESTS: SampleRequest[] = [
   { id: 'SR-2026-4960', printCost: '52150000', fabricTrimCost: '125160000', requestCurrency: 'VND', brand: 'KOLON SPORT', season: '27SS', styleNo: 'KS-2612-021', sampleRoom: 'YIC HA NAM', inCharge: 'Mer B', office: 'YIC KOREA', buyerDate: '2026-07-14', fabricEta: '2026-06-05', trimEta: '2026-06-08', fabricReceivedDate: '2026-06-05', trimReceivedDate: '2026-06-08', smvRequested: false, smvUploaded: false, patternAssigned: true, patternUploaded: false, garmentType: 'Whole garment', pattern: ['Grading'], originalSample: true, files: [], internalDate: '2026-06-10', requestScope: ['Pattern', 'Sample'], patternPic: 'Pattern Staff B', mainCategory: 'Outerwear', subCategory: 'Coat', constructionType: 'Down', code: 'DAJ', sampleTypes: ['Proto 2'], colorMatrix: [{ color: 'Camel', size: 'L', qty: 1 }], techpack: '2026-06-01', merRemark: '', sampleAssignments: [{ makers: ['Sample Staff F'], assigned: '2026-06-26', start: '2026-07-01', due: '2026-07-03' }], sampleManagerInput: { priority: 'Medium', difficulty: 'Medium', estimatedSmv: 5.5, actualSampleSewingDate: '2026-07-01', startTime: '08:00', estimatedSampleFinishDate: '2026-07-03', actualSampleFinishDate: '2026-07-03', finishTime: '16:00' } },
   { id: 'SR-2026-4933', printCost: '64770000', fabricTrimCost: '151130000', requestCurrency: 'VND', brand: 'AETHER', season: '26FW', styleNo: 'AE-2610-260', sampleRoom: 'YIC HA NAM', inCharge: 'Mer C', office: 'YIC ONE', buyerDate: '2026-07-08', fabricEta: '2026-06-10', trimEta: '2026-06-12', fabricReceivedDate: '2026-06-10', trimReceivedDate: '2026-06-12', smvRequested: true, smvUploaded: true, patternAssigned: true, patternUploaded: true, garmentType: 'Whole garment', pattern: ['Grading'], originalSample: false, files: [], internalDate: '2026-06-14', requestScope: ['Pattern', 'SMV', 'Sample'], patternPic: 'Pattern Staff C', smvPic: 'SMV Staff B', mainCategory: 'Dresses / One-Pieces', subCategory: 'Jumpsuit', constructionType: 'Woven', code: '—', sampleTypes: ['QC 1'], colorMatrix: [{ color: 'Ivory', size: 'M', qty: 1 }], techpack: '2026-06-05', merRemark: '', sampleAssignments: [{ makers: ['Sample Staff E'], assigned: '2026-06-24', start: '2026-06-29', due: '2026-07-01' }], sampleManagerInput: { priority: 'Medium', difficulty: 'Medium', estimatedSmv: 4.8, actualSampleSewingDate: '2026-06-29', startTime: '08:00', estimatedSampleFinishDate: '2026-07-01', actualSampleFinishDate: '2026-07-01', finishTime: '17:00' } },
 ];
+
+// ---------------------------------------------------------------------------
+// Dịch ngày theo "hôm nay"
+// ---------------------------------------------------------------------------
+// Mọi ngày trong danh sách trên được viết quanh mốc DEMO_ANCHOR. Khi seed, ta dịch
+// tất cả sang mốc hôm nay (giữ nguyên khoảng cách giữa các ngày) để demo không bị
+// "hết hạn": ETA vải vẫn rơi trong cửa sổ nhắc 30 ngày, status vẫn đủ 4 trạng thái.
+const DEMO_ANCHOR = '2026-07-04';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** YYYY-MM-DD theo giờ local (toISOString sẽ lệch 1 ngày ở múi giờ +07). */
+function toIsoDate(d: Date): string {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+function shiftIso(iso: string, days: number): string {
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return toIsoDate(d);
+}
+
+/** Dịch đệ quy mọi chuỗi dạng YYYY-MM-DD trong object/array (giờ HH:mm giữ nguyên). */
+function shiftDates<T>(value: T, days: number): T {
+  if (typeof value === 'string') {
+    return (ISO_DATE.test(value) ? shiftIso(value, days) : value) as T;
+  }
+  if (Array.isArray(value)) return value.map((v) => shiftDates(v, days)) as unknown as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = shiftDates(v, days);
+    return out as T;
+  }
+  return value;
+}
+
+function offsetFromAnchor(): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const anchor = new Date(DEMO_ANCHOR + 'T00:00:00');
+  return Math.round((today.getTime() - anchor.getTime()) / DAY_MS);
+}
+
+// ---------------------------------------------------------------------------
+// "Vải sắp về" — cho cửa sổ nhắc 30 ngày luôn có dữ liệu
+// ---------------------------------------------------------------------------
+// Các request dưới đây được ép thành "chưa nhận vải", ETA vải rải đều từ NGÀY MAI
+// tới HẾT THÁNG hiện tại. Nhờ vậy chuông thông báo (DAYS_AHEAD = 30) luôn có việc
+// để nhắc bất kể hôm nay là ngày nào.
+const UPCOMING_FABRIC_IDS = [
+  'SR-2026-5102', 'SR-2026-5119', 'SR-2026-5127',
+  'SR-2026-5141', 'SR-2026-5150', 'SR-2026-5096',
+];
+
+/** Số ngày còn lại của tháng hiện tại (>= 1). */
+function daysLeftInMonth(today: Date): number {
+  const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  return Math.max(1, lastDay - today.getDate());
+}
+
+function withUpcomingFabric(list: SampleRequest[]): SampleRequest[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const span = Math.min(daysLeftInMonth(today), 30);
+  const n = UPCOMING_FABRIC_IDS.length;
+
+  return list.map((r) => {
+    const i = UPCOMING_FABRIC_IDS.indexOf(r.id);
+    if (i < 0) return r;
+    // Rải đều trong [1 .. span] ngày kể từ hôm nay.
+    const offset = n > 1 ? 1 + Math.round((i * (span - 1)) / (n - 1)) : 1;
+    const eta = new Date(today);
+    eta.setDate(eta.getDate() + offset);
+    const next = { ...r, fabricEta: toIsoDate(eta) };
+    // Chưa về thì không thể có ngày nhận.
+    delete next.fabricReceivedDate;
+    return next;
+  });
+}
+
+export const SAMPLE_REQUESTS: SampleRequest[] =
+  withUpcomingFabric(shiftDates(RAW_SAMPLE_REQUESTS, offsetFromAnchor()));

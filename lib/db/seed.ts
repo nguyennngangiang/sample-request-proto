@@ -23,7 +23,10 @@ import { DB_KEYS, dbRead, dbWrite } from './index';
 // v8: BỎ collection db:workProgress — Sewing Schedule (Gantt) nay suy ra từ chính request
 //     (sampleAssignments + sampleManagerInput). Pool công nhân may mẫu đổi thành người thật,
 //     PeoplePools.sampleManagerZones → sampleManagerRooms (tên phòng mẫu).
-export const SEED_VERSION = 'v8';
+// v9: mockdata không còn ngày cứng — lib/mock/requests.ts dịch toàn bộ ngày theo hôm nay
+//     (TODAY dùng đồng hồ thật), nên ETA vải luôn rơi trong cửa sổ nhắc 30 ngày.
+// v10: 6 request "vải sắp về" — ETA rải từ ngày mai tới hết tháng (cho chuông 30 ngày).
+export const SEED_VERSION = 'v10';
 
 export function buildFormOptions(): FormOptions {
   return {

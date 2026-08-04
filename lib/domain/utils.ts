@@ -3,9 +3,14 @@ import { SampleRequest, RequestStatus } from './types';
 import { getLang } from '../i18n/context';
 
 
-// Mốc "hôm nay" của demo: cố định để mockdata (fabricEta, ETA các bộ phận) luôn còn
-// hiệu lực — đổi ngày này là dịch toàn bộ timeline của demo.
-export const TODAY = new Date('2026-07-04');
+// "Hôm nay" = ngày thật (chuẩn hoá về 00:00 để so sánh ngày cho ổn định).
+// Mockdata KHÔNG còn ngày cứng: lib/mock/requests.ts dịch toàn bộ ngày theo hôm nay
+// (xem DEMO_ANCHOR ở đó), nên cửa sổ nhắc 30 ngày luôn tính từ ngày hiện tại.
+export const TODAY = (() => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+})();
 
 // Ngày hiển thị localize theo ngôn ngữ đang chọn (dayjs locale đã set ở AntdProvider).
 export const formatShort = (iso: string): string => {

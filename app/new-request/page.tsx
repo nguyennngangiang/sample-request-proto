@@ -129,6 +129,12 @@ function NewRequestForm() {
 
   const subCategoryOptions = SUB_CATEGORY_MAP[mainCategory] || [];
   const isOtherCategory = mainCategory === 'Others';
+  const isCustomBrandSelection = brand === 'OTHER' || brand === 'ODM' || (!!brand && !BRANDS.includes(brand));
+  // Brand lưu vào record: 'OTHER' lưu đúng tên đã nhập, 'ODM' lưu "<tên> ODM" để nhận ra hàng ODM.
+  const customBrandName = customBrand.trim();
+  const resolvedBrand = !isCustomBrandSelection ? brand
+    : brand === 'ODM' ? (customBrandName ? `${customBrandName} ODM` : 'ODM')
+    : (customBrandName || brand);
 
   const seasonYear = season.replace(/\D/g, '').slice(0, 2);
   const seasonTerm = /FW$/i.test(season) ? 'FW' : /SS$/i.test(season) ? 'SS' : undefined;
@@ -181,8 +187,15 @@ function NewRequestForm() {
   const prefillFrom = (r: any) => {
     setGarmentType(r.garmentType || '');
     setRequestScope(r.requestScope || []);
+    // Record cũ lưu brand ODM dạng "<tên> ODM" → tách lại thành select 'ODM' + ô tên brand.
     const brandVal = r.brand || '';
-    setBrand(brandVal);
+    if (/ ODM$/.test(brandVal)) {
+      setBrand('ODM');
+      setCustomBrand(brandVal.replace(/ ODM$/, ''));
+    } else {
+      setBrand(brandVal);
+      setCustomBrand(brandVal && !BRANDS.includes(brandVal) ? brandVal : '');
+    }
     setSeason(r.season || '');
     setStyleNo(r.styleNo || '');
     setMainCategory(r.mainCategory || '');
@@ -227,7 +240,7 @@ function NewRequestForm() {
   const handleSaveDraft = () => message.info(t('newRequest.msgDraftSaved'));
 
   const buildPayload = () => ({
-    brand: brand === 'OTHER' ? customBrand : brand,
+    brand: resolvedBrand,
     season, styleNo,
     sampleRoom: customSubcon || sampleRoom || 'YIC ONE',
     inCharge: inChargeName,
@@ -340,10 +353,10 @@ function NewRequestForm() {
             )}
             <Field label={t('newRequest.brand')} required>
               <Select showSearch value={brand || undefined} onChange={setBrand} placeholder={t('newRequest.phBrand')} style={INPUT_W}
-                options={alphaSentinelLast(BRANDS, ['OTHER']).map((b) => ({ label: b, value: b }))} />
+                options={alphaSentinelLast(BRANDS, ['OTHER', 'ODM']).map((b) => ({ label: b, value: b }))} />
             </Field>
-            {brand === 'OTHER' && (
-              <Field label={t('newRequest.brandName')} required>
+            {isCustomBrandSelection && (
+              <Field label={t('newRequest.brandName')} required hint={brand === 'ODM' ? t('newRequest.hintOdmBrand') : undefined}>
                 <Input value={customBrand} onChange={(e) => setCustomBrand(e.target.value)} placeholder={t('newRequest.phBrandName')} style={INPUT_W} />
               </Field>
             )}

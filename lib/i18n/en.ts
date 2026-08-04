@@ -225,6 +225,7 @@ export const en = {
     phRemark: 'Optional notes for this request',
     phPatternRemark: "Pattern department's own notes",
     hintSeason: 'Enter year and season (Format: YY + SS)',
+    hintOdmBrand: 'Saved as "<brand name> ODM".',
     hintProfile: 'From your user profile.',
     helperMainCategory: 'Select a main category first.',
     helperCode: 'Select a construction type to generate a code.',

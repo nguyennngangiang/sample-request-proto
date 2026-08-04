@@ -227,6 +227,7 @@ export const vi: typeof en = {
     phRemark: 'Ghi chú tuỳ chọn cho request',
     phPatternRemark: 'Ghi chú riêng của phòng Pattern',
     hintSeason: 'Nhập năm và mùa (Định dạng: YY + SS)',
+    hintOdmBrand: 'Lưu thành "<tên brand> ODM".',
     hintProfile: 'Lấy từ hồ sơ người dùng.',
     helperMainCategory: 'Chọn nhóm chính trước.',
     helperCode: 'Chọn loại kết cấu để sinh mã.',

@@ -236,7 +236,7 @@ export const en = {
     msgUpdated: 'Request {id} updated.',
     // Added for full i18n of the create/edit form.
     currency: 'Currency',
-    printCost: 'Print / Embroidery / Pattern hole / Padding cost',
+    printCost: 'Print / Embroidery / Button hole / Padding cost',
     fabricTrimCost: 'Fabric / Trim cost',
     samplingCost: 'Sampling cost',
     totalCost: 'Total cost',
@@ -287,7 +287,7 @@ export const en = {
     season: 'Season',
     styleNo: 'Style No.',
     brand: 'Brand',
-    printCost: 'Print / Embroidery / Pattern hole / Padding',
+    printCost: 'Print / Embroidery / Button hole / Padding',
     fabricTrimCost: 'Fabric / Trim',
     samplingCost: 'Sampling',
     totalCost: 'Total Cost',

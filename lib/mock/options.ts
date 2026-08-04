@@ -58,7 +58,7 @@ export const SAMPLE_TYPE_GROUPS = [
 
 export const REQUEST_SCOPE_OPTIONS = ['Pattern', 'SMV', 'Sample'];
 
-export const PATTERN_OPTIONS = ['Mini marker/HPGL', '3D', 'Grading', 'Pattern Modify', 'Padding/Down Weight Modify'];
+export const PATTERN_OPTIONS = ['Pattern Modify', '3D', 'Grading', 'Mini marker/HPGL', 'Padding/Down Weight Modify'];
 
 export const CODE_MAP: Record<string, Record<string, string>> = {
   'Seamsealing': { JKT: 'SAJ', Pant: 'SAP' },

@@ -3,7 +3,7 @@
 import { Table } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { TableProps } from 'antd';
-import { textSearch, valueFilter, distinct, sortText, sortDate } from '@/components/tableFilters';
+import { textSearch, textSearchWithOptions, valueFilter, distinct, sortText, sortDate } from '@/components/tableFilters';
 import { SampleRequest, RequestStatus } from '@/lib/domain/types';
 import { computeStatus, formatShort, getStatusColor, STATUS_ORDER, FINISHED_STATUSES, TODAY } from '@/lib/domain/utils';
 import { deptOf } from '@/lib/domain/permissions';
@@ -62,8 +62,18 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
     return { ...r, status, overdue };
   });
 
-  const columnTitle =
-    !role || ['merchandiser', 'admin'].includes(deptOf(role)) ? t('table.createBy') : t('table.assignedList');
+  const isAssignedListColumn = !!role && !['merchandiser', 'admin'].includes(deptOf(role));
+  const columnTitle = isAssignedListColumn ? t('table.assignedList') : t('table.createBy');
+
+  // Manager của phòng cần biết việc nào chưa giao → thêm lọc Đã giao / Chưa giao
+  // ngay trong dropdown của cột "Danh sách phụ trách" (chung với ô search tên).
+  const showAssignedFilter = isAssignedListColumn && !!role && role.endsWith('manager');
+  const assignedFilter = showAssignedFilter
+    ? textSearchWithOptions<Row>(t('table.searchPerson'), (r) => getAssignedDisplay(r, role), [
+        { value: 'assigned', label: t('deptStatus.Assigned'), test: (r) => getAssignedDisplay(r, role).length > 0 },
+        { value: 'unassigned', label: t('deptStatus.Not assigned'), test: (r) => getAssignedDisplay(r, role).length === 0 },
+      ])
+    : textSearch<Row>(t('table.searchPerson'), (r) => getAssignedDisplay(r, role));
 
   // Mọi cột đều sort được; cột chữ tự do thì search trên header, cột tập giá trị thì lọc.
   const columns: ColumnsType<Row> = [
@@ -142,7 +152,7 @@ const RequestsTable = ({ requests, onRequestClick, expandable, role }: RequestsT
       width: 200,
       // Sort theo tên người đầu tiên hiển thị trong ô.
       sorter: sortText<Row>((r) => getAssignedDisplay(r, role)[0]),
-      ...textSearch<Row>(t('table.searchPerson'), (r) => getAssignedDisplay(r, role)),
+      ...assignedFilter,
       // Chữ thường, không Tag — trong bảng này chỉ cột Status có màu.
       render: (_, r) => {
         const people = getAssignedDisplay(r, role);

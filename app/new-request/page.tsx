@@ -440,16 +440,12 @@ function NewRequestForm() {
           <div className="border-t border-gray-200" />
 
           <div>
-            <Field label={t('newRequest.techpack')} required>
-              <DatePicker value={toDate(techpack)} onChange={(d) => setTechpack(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
-            </Field>
-            <Field label={t('newRequest.pattern')} required>
-              <Radio.Group value={pattern} onChange={(e) => setPattern(e.target.value)}
-                options={[{ label: t('newRequest.optAvailable'), value: true }, { label: t('newRequest.optNotAvailable'), value: false }]} />
-            </Field>
             <Field label={t('newRequest.patternScope')} required>
               <Checkbox.Group value={patternScope} onChange={(v) => setPatternScope(v as string[])}
                 options={PATTERN_OPTIONS.map((o) => ({ label: o, value: o }))} />
+            </Field>
+            <Field label={t('newRequest.techpack')} required>
+              <DatePicker value={toDate(techpack)} onChange={(d) => setTechpack(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
             </Field>
             <Field label={t('newRequest.fabricDeliveryDate')} required>
               <DatePicker value={toDate(fabricEta)} onChange={(d) => setFabricEta(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
@@ -458,6 +454,10 @@ function NewRequestForm() {
             <Field label={t('newRequest.trimDeliveryDate')} required>
               <DatePicker value={toDate(trimEta)} onChange={(d) => setTrimEta(d ? d.format('YYYY-MM-DD') : '')} style={{ width: 200 }} />
               <p className="text-xs text-gray-400 italic mb-2">{t('newRequest.hintTrimDate')}</p>
+            </Field>
+            <Field label={t('newRequest.pattern')} required>
+              <Radio.Group value={pattern} onChange={(e) => setPattern(e.target.value)}
+                options={[{ label: t('newRequest.optAvailable'), value: true }, { label: t('newRequest.optNotAvailable'), value: false }]} />
             </Field>
             <Field label={t('newRequest.referenceSample')}>
               <Radio.Group value={originalSample} onChange={(e) => setOriginalSample(e.target.value)}

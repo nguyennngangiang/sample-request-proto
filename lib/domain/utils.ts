@@ -3,7 +3,9 @@ import { SampleRequest, RequestStatus } from './types';
 import { getLang } from '../i18n/context';
 
 
-export const TODAY = new Date();
+// Mốc "hôm nay" của demo: cố định để mockdata (fabricEta, ETA các bộ phận) luôn còn
+// hiệu lực — đổi ngày này là dịch toàn bộ timeline của demo.
+export const TODAY = new Date('2026-07-04');
 
 // Ngày hiển thị localize theo ngôn ngữ đang chọn (dayjs locale đã set ở AntdProvider).
 export const formatShort = (iso: string): string => {

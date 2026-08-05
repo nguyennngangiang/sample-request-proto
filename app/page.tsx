@@ -29,7 +29,7 @@ export default function Home() {
 
   return (
     <Layout title={t(TITLE_KEY[view])} subtitle={t('common.subtitle')} showNewRequestButton={true}>
-      <div className="px-2.5 py-6">
+      <div className="px-6 pt-4 pb-6">
         {/* Switch view. Cả ba đều bấm vào chi tiết để xem; quyền SỬA gate ở trang chi tiết. */}
         <div className="mb-4">
           <Segmented

@@ -63,9 +63,10 @@ export default function Dashboard() {
     setPicked([startOfUnit(base, m), endOfUnit(base, m)]);
   };
 
+  // Nút tạo mới CHỈ có ở màn Public Tracking (app/page.tsx) → không truyền showNewRequestButton.
   return (
-    <Layout title={t('nav.dashboard')} subtitle={t('common.subtitle')} showNewRequestButton={true}>
-      <div className="px-2.5 py-6">
+    <Layout title={t('nav.dashboard')} subtitle={t('common.subtitle')}>
+      <div className="px-6 pt-4 pb-6">
         {/* Phạm vi xem và bộ lọc thời gian nằm cùng một hàng. */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <Segmented

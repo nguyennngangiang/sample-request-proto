@@ -3,12 +3,25 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { en } from './en';
 import { vi } from './vi';
+import { zh } from './zh';
+import { ko } from './ko';
 
-export type Lang = 'en' | 'vi';
-type Dict = typeof en;
+export type Lang = 'en' | 'vi' | 'zh' | 'ko';
+/** zh/ko mới dịch phần chrome; khoá thiếu tự fallback sang en trong translate(). */
+type PartialDict = Record<string, unknown>;
 
-const DICTS: Record<Lang, Dict> = { en, vi: vi as Dict };
+const DICTS: Record<Lang, PartialDict> = { en, vi, zh, ko };
 const STORAGE_KEY = 'sr:lang';
+
+/** Danh sách ngôn ngữ hiển thị trong menu. Mặc định là 'en' (phần tử đầu). */
+export const LANGS: { value: Lang; label: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'vi', label: 'Tiếng Việt' },
+  { value: 'zh', label: '中文' },
+  { value: 'ko', label: '한국어' },
+];
+
+const isLang = (v: unknown): v is Lang => LANGS.some((l) => l.value === v);
 
 // Ngôn ngữ hiện tại ở cấp module — để các hàm thuần (vd format ngày) đọc được mà không cần hook.
 let currentLang: Lang = 'en';
@@ -18,7 +31,7 @@ export function getLang(): Lang {
 
 /** Tra chuỗi theo dot-path (vd 'detail.back'); nội suy {param}; fallback en → key. */
 export function translate(lang: Lang, path: string, params?: Record<string, string | number>): string {
-  const pick = (d: Dict) => path.split('.').reduce<any>((o, k) => (o == null ? undefined : o[k]), d);
+  const pick = (d: PartialDict) => path.split('.').reduce<any>((o, k) => (o == null ? undefined : o[k]), d);
   let val = pick(DICTS[lang]);
   if (typeof val !== 'string') val = pick(DICTS.en);
   if (typeof val !== 'string') return path;
@@ -43,7 +56,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === 'en' || saved === 'vi') {
+      if (isLang(saved)) {
         setLangState(saved);
         currentLang = saved;
       }

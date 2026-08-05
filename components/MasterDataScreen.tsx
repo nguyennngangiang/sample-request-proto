@@ -176,7 +176,7 @@ export default function MasterDataScreen<T extends MasterItem>({
   return (
     <Layout title={title} subtitle={subtitle}>
       {/* Bảng để trần trên nền trang và trải hết bề ngang, giống Public Tracking. */}
-      <div className="px-2.5 py-6">
+      <div className="px-6 pt-4 pb-6">
         <div className="flex items-end justify-between gap-3 mb-4">
           <p className="text-xs font-semibold uppercase tracking-widest text-gray-500">
             {t('admin.summary', {

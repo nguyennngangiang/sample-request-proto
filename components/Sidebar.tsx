@@ -1,138 +1,236 @@
 'use client';
+// Sidebar theo thiết kế YIC Operation Platform.
+//
+// Sample Development là MỘT module của nền tảng (đúng vai trò Payment Requests ở YIC): nó là
+// section duy nhất điều hướng được, các module/khu vực khác chỉ HIỂN THỊ (xem SidebarStaticNav).
+//
+// KHÔNG có header riêng ở layout: chuông thông báo nằm ở hàng logo, chuyển ngữ EN/VI nằm ở đáy —
+// đúng thiết kế. Tiêu đề trang do components/Layout.tsx render trong content.
 
-import { useState } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
-import { Layout as AntLayout, Menu, Avatar, Button, Tooltip } from 'antd';
+import Link from 'next/link';
+import { Layout as AntLayout } from 'antd';
 import {
-  UnorderedListOutlined, LogoutOutlined, FieldTimeOutlined, DashboardOutlined, TagsOutlined, HomeOutlined,
-  MenuFoldOutlined, MenuUnfoldOutlined, DatabaseOutlined,
+  AuditOutlined,
+  CarOutlined,
+  CreditCardOutlined,
+  DashboardOutlined,
+  DatabaseOutlined,
+  ExperimentOutlined,
+  FieldTimeOutlined,
+  HomeOutlined,
+  IdcardOutlined,
+  MailOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  PlusCircleOutlined,
+  ProfileOutlined,
+  SettingOutlined,
+  SlidersOutlined,
+  TagsOutlined,
+  TeamOutlined,
+  UnorderedListOutlined,
 } from '@ant-design/icons';
-import { Session } from '@/lib/domain/session';
+import type { Role, Session } from '@/lib/domain/session';
 import { can } from '@/lib/domain/permissions';
-import { logout } from '@/lib/hooks/useSession';
+import { useLocalStorageState } from '@/lib/hooks/useLocalStorageState';
 import { useI18n } from '@/lib/i18n/context';
+import { YicLogo, YicMark } from '@/components/brand/YicLogo';
+import NotificationBell from './NotificationBell';
+import SidebarMenu, { type SidebarChild, type SidebarItem } from './SidebarMenu';
+import SidebarStaticNav, { type StaticNavItem } from './SidebarStaticNav';
+import UserMenu from './UserMenu';
+import { SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_WIDTH, SIDER_BORDER } from '@/lib/theme/brand';
 
 const { Sider } = AntLayout;
 
+type NavChild = Omit<SidebarChild, 'label' | 'children'> & {
+  labelKey: string;
+  show?: (role: Role) => boolean;
+  children?: NavChild[];
+};
+type NavItem = Omit<SidebarItem, 'label' | 'children'> & { labelKey: string; children: NavChild[] };
+
+/** Module Sample Development — section duy nhất điều hướng được. */
+const SAMPLE_SECTION: NavItem = {
+  href: '/dashboard',
+  labelKey: 'nav.sampleDevelopment',
+  icon: <ExperimentOutlined />,
+  children: [
+    { href: '/dashboard', labelKey: 'nav.dashboard', icon: <DashboardOutlined /> },
+    {
+      href: '/',
+      labelKey: 'nav.publicTracking',
+      icon: <UnorderedListOutlined />,
+      // Detail request và stub /my-requests không có entry riêng → vẫn active "Public Tracking".
+      match: ['/requests', '/my-requests'],
+    },
+    { href: '/work-progress', labelKey: 'nav.workProgress', icon: <FieldTimeOutlined /> },
+    {
+      // href của nhóm = con đầu tiên; nhóm không tham gia chọn (xem leavesOf ở SidebarMenu).
+      href: '/settings/brands',
+      labelKey: 'nav.masterData',
+      icon: <DatabaseOutlined />,
+      children: [
+        {
+          href: '/settings/brands',
+          labelKey: 'nav.brands',
+          icon: <TagsOutlined />,
+          show: (role) => can(role, 'manageOptions'),
+        },
+        {
+          href: '/settings/sample-rooms',
+          labelKey: 'nav.sampleRooms',
+          icon: <HomeOutlined />,
+          show: (role) => can(role, 'manageOptions'),
+        },
+      ],
+    },
+  ],
+};
+
+type StaticNavDef = Omit<StaticNavItem, 'label' | 'children'> & {
+  labelKey: string;
+  children?: (Omit<StaticNavItem, 'label' | 'children'> & { labelKey: string })[];
+};
+
+/** Module / khu vực khác của nền tảng: CHỈ hiển thị, chưa có route trong prototype này. */
+const STATIC_NAV: StaticNavDef[] = [
+  {
+    key: 'payment-requests',
+    labelKey: 'nav.paymentRequests',
+    icon: <CreditCardOutlined />,
+    children: [
+      { key: 'pr-worklist', labelKey: 'nav.paymentWorklist', icon: <UnorderedListOutlined /> },
+      { key: 'pr-mine', labelKey: 'nav.paymentMyRequests', icon: <ProfileOutlined /> },
+      { key: 'pr-new', labelKey: 'nav.paymentNewRequest', icon: <PlusCircleOutlined /> },
+      { key: 'pr-settings', labelKey: 'nav.paymentSettings', icon: <SlidersOutlined /> },
+    ],
+  },
+  { key: 'car-booking', labelKey: 'nav.carBooking', icon: <CarOutlined /> },
+  { key: 'hr-booking', labelKey: 'nav.hrBooking', icon: <IdcardOutlined /> },
+  { key: 'users-roles', labelKey: 'nav.usersRoles', icon: <TeamOutlined /> },
+  { key: 'audit-logs', labelKey: 'nav.auditLogs', icon: <AuditOutlined /> },
+  {
+    key: 'system-settings',
+    labelKey: 'nav.systemSettings',
+    icon: <SettingOutlined />,
+    children: [{ key: 'ss-email', labelKey: 'nav.emailConfiguration', icon: <MailOutlined /> }],
+  },
+];
+
+const TOGGLE_BTN_CLASS =
+  'inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900';
+
 const Sidebar = ({ session }: { session: Session }) => {
-  const router = useRouter();
-  const pathname = usePathname();
   const { t } = useI18n();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useLocalStorageState('sr:sidebar-collapsed', false);
+  // Ai cũng xem được thông báo; chỉ Merchandiser mới có nút xác nhận / không xác nhận.
+  const canConfirm = session.role === 'mer';
 
-  // Nhóm danh mục — chỉ role có quyền mới thấy; gom vào submenu 'Master Data' xổ xuống.
-  const masterDataChildren = can(session.role, 'manageOptions')
-    ? [
-        { key: '/settings/brands', icon: <TagsOutlined />, label: t('nav.brands') },
-        { key: '/settings/sample-rooms', icon: <HomeOutlined />, label: t('nav.sampleRooms') },
-      ]
-    : [];
+  // Lọc quyền + dịch nhãn TẠI ĐÂY; SidebarMenu chỉ nhận danh sách đã xong.
+  // Nhóm mà TOÀN BỘ con bị lọc mất (vd Master Data với staff) bị bỏ luôn, không để nhóm rỗng.
+  const buildChildren = (children: NavChild[]): SidebarChild[] =>
+    children
+      .filter((c) => (c.show ? c.show(session.role) : true))
+      .map((c) => ({
+        href: c.href,
+        icon: c.icon,
+        match: c.match,
+        label: t(c.labelKey),
+        children: c.children ? buildChildren(c.children) : undefined,
+      }))
+      .filter((c) => !c.children || c.children.length > 0);
 
-  const menuItems = [
-    { key: '/dashboard', icon: <DashboardOutlined />, label: t('nav.dashboard') },
-    { key: '/', icon: <UnorderedListOutlined />, label: t('nav.publicTracking') },
-    { key: '/work-progress', icon: <FieldTimeOutlined />, label: t('nav.workProgress') },
-    ...(masterDataChildren.length
-      ? [{ key: 'master-data', icon: <DatabaseOutlined />, label: t('nav.masterData'), children: masterDataChildren }]
-      : []),
+  const items: SidebarItem[] = [
+    {
+      href: SAMPLE_SECTION.href,
+      icon: SAMPLE_SECTION.icon,
+      label: t(SAMPLE_SECTION.labelKey),
+      children: buildChildren(SAMPLE_SECTION.children),
+    },
   ];
 
-  // Khớp theo đường dẫn dài nhất; '/' là mặc định cho các route không có trong menu.
-  // Submenu chỉ là nhóm (key không phải route) nên chỉ xét các item lá.
-  const leafKeys = menuItems.flatMap((m) => m.children?.map((c) => c.key) ?? [m.key]);
-  const selectedKey =
-    leafKeys
-      .filter((k) => k !== '/' && pathname.startsWith(k))
-      .sort((a, b) => b.length - a.length)[0] ?? '/';
-
-  const doLogout = () => {
-    logout();
-    router.push('/login');
-  };
+  const staticItems: StaticNavItem[] = STATIC_NAV.map((s) => ({
+    key: s.key,
+    icon: s.icon,
+    label: t(s.labelKey),
+    children: s.children?.map((c) => ({ key: c.key, icon: c.icon, label: t(c.labelKey) })),
+  }));
 
   return (
     <Sider
       theme="light"
-      width={208}
-      collapsedWidth={72}
+      collapsible
       collapsed={collapsed}
+      // trigger mặc định của antd là position:fixed;bottom:0 + thêm padding-bottom → đè lên
+      // footer account. Tự vẽ nút ở hàng brand.
       trigger={null}
-      style={{ position: 'sticky', top: 0, height: '100vh', borderInlineEnd: '1px solid #e5e7eb', background: '#fff' }}
+      width={SIDEBAR_WIDTH}
+      collapsedWidth={SIDEBAR_COLLAPSED_WIDTH}
+      // sticky (không fixed) để layout flex tự chừa chỗ → content không cần padding-left.
+      // borderInlineEnd BẮT BUỘC: sider trắng cạnh content slate-50 gần như không thấy ranh giới.
+      style={{
+        position: 'sticky',
+        top: 0,
+        height: '100vh',
+        zIndex: 40,
+        borderInlineEnd: `1px solid ${SIDER_BORDER}`,
+        background: '#fff',
+      }}
     >
-      <div className="h-full flex flex-col">
-        {/* Header: logo (→ trang chủ) + nút thu gọn/mở rộng. */}
-        {collapsed ? (
-          <button
-            type="button"
-            onClick={() => setCollapsed(false)}
-            className="h-14 flex items-center justify-center border-b border-gray-200 hover:bg-gray-50 transition-colors cursor-pointer text-gray-600"
-            aria-label={t('nav.expandSidebar')}
-          >
-            <MenuUnfoldOutlined />
-          </button>
-        ) : (
-          <div className="h-14 flex items-center border-b border-gray-200">
-            <button
-              type="button"
-              onClick={() => router.push('/dashboard')}
-              className="flex-1 min-w-0 flex items-center gap-2 px-4 h-full text-left hover:bg-gray-50 transition-colors cursor-pointer"
-            >
-              <div className="w-7 h-7 rounded-lg bg-gray-900 text-white flex items-center justify-center font-bold text-sm shrink-0">
-                S
-              </div>
-              <h1 className="text-sm font-semibold text-gray-900 truncate">{t('common.appName')}</h1>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCollapsed(true)}
-              className="px-3 h-full text-gray-500 hover:bg-gray-50 transition-colors cursor-pointer"
-              aria-label={t('nav.collapseSidebar')}
-            >
-              <MenuFoldOutlined />
-            </button>
-          </div>
-        )}
-
-        <div className="flex-1 overflow-auto">
-          <Menu
-            mode="inline"
-            inlineCollapsed={collapsed}
-            selectedKeys={[selectedKey]}
-            defaultOpenKeys={pathname.startsWith('/settings') ? ['master-data'] : []}
-            onClick={(e) => router.push(e.key)}
-            style={{ borderInlineEnd: 'none' }}
-            items={menuItems}
-          />
-        </div>
-
-        <div className="border-t border-gray-100 p-3">
+      <div className="flex h-full flex-col">
+        {/* Brand + nút thu gọn. Logo bấm được → về /home (module launcher). */}
+        <div
+          className={
+            collapsed
+              ? 'flex flex-none flex-col items-center gap-1 py-3'
+              : 'flex flex-none items-center justify-between gap-2 px-3 py-4'
+          }
+        >
           {collapsed ? (
-            <div className="flex flex-col items-center gap-2">
-              <Tooltip title={`${session.identity} · ${t('roleLabel.' + session.role)}`} placement="right">
-                <Avatar size="small" style={{ background: '#1f8f63' }}>
-                  {session.identity.charAt(0)}
-                </Avatar>
-              </Tooltip>
-              <Tooltip title={t('common.logout')} placement="right">
-                <Button size="small" icon={<LogoutOutlined />} onClick={doLogout} aria-label={t('common.logout')} />
-              </Tooltip>
-            </div>
+            <>
+              <Link href="/home" aria-label={t('nav.home')}>
+                <YicMark size={28} />
+              </Link>
+              <NotificationBell session={session} canConfirm={canConfirm} />
+              <button
+                type="button"
+                onClick={() => setCollapsed(false)}
+                aria-label={t('nav.expandSidebar')}
+                className={TOGGLE_BTN_CLASS}
+              >
+                <MenuUnfoldOutlined />
+              </button>
+            </>
           ) : (
             <>
-              <div className="flex items-center gap-2 mb-2.5">
-                <Avatar size="small" style={{ background: '#1f8f63', flexShrink: 0 }}>
-                  {session.identity.charAt(0)}
-                </Avatar>
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-gray-900 truncate">{session.identity}</div>
-                  <div className="text-xs text-gray-500">{t('roleLabel.' + session.role)}</div>
-                </div>
+              <Link href="/home" className="min-w-0" aria-label={t('nav.home')}>
+                <YicLogo />
+              </Link>
+              <div className="flex flex-none items-center gap-1">
+                <NotificationBell session={session} canConfirm={canConfirm} />
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(true)}
+                  aria-label={t('nav.collapseSidebar')}
+                  className={TOGGLE_BTN_CLASS}
+                >
+                  <MenuFoldOutlined />
+                </button>
               </div>
-              <Button block size="small" icon={<LogoutOutlined />} onClick={doLogout}>
-                {t('common.logout')}
-              </Button>
             </>
           )}
+        </div>
+
+        {/* Nav (scroll khi menu dài) */}
+        <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+          <SidebarMenu items={items} collapsed={collapsed} />
+          <SidebarStaticNav items={staticItems} collapsed={collapsed} />
+        </div>
+
+        {/* Account / chọn ngôn ngữ / logout (cố định ở đáy — xem UserMenu) */}
+        <div className="flex-none">
+          <UserMenu session={session} collapsed={collapsed} />
         </div>
       </div>
     </Sider>

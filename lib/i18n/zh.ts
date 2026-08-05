@@ -1,0 +1,63 @@
+// Tiếng Trung — hiện chỉ dịch phần CHROME (menu, tài khoản, màn /home).
+// Khoá nào thiếu sẽ tự fallback sang en (xem translate() ở ./context.tsx), nên file này
+// KHÔNG cần khai báo `typeof en` và có thể bổ sung dần.
+
+export const zh = {
+  common: {
+    subtitle: '样品开发',
+    appName: '样品申请',
+    logout: '登出',
+    dash: '—',
+  },
+  nav: {
+    home: '首页',
+    sampleDevelopment: '样品开发',
+    dashboard: '仪表板',
+    publicTracking: '公共追踪',
+    newRequest: '新建申请',
+    workProgress: '缝制排程',
+    masterData: '基础数据',
+    brands: '品牌',
+    sampleRooms: '样品间',
+    paymentRequests: '付款申请',
+    paymentWorklist: '待处理清单',
+    paymentMyRequests: '我的申请',
+    paymentNewRequest: '新建申请',
+    paymentSettings: '付款设置',
+    carBooking: '用车预约',
+    hrBooking: '人事申请',
+    usersRoles: '用户与权限',
+    auditLogs: '操作日志',
+    systemSettings: '系统设置',
+    emailConfiguration: '邮件设置',
+    language: '语言',
+    accountMenu: '账户菜单',
+    expandSidebar: '展开菜单',
+    collapseSidebar: '收起菜单',
+  },
+  roleLabel: {
+    'mer': '业务员',
+    'pattern-manager': '纸样 · 主管',
+    'pattern-staff': '纸样 · 员工',
+    'smv-manager': 'SMV · 主管',
+    'smv-staff': 'SMV · 员工',
+    'sample-manager': '样品 · 主管',
+    'sample-admin': '样品 · 管理员',
+  },
+  home: {
+    platformSubtitle: '服务平台',
+    welcome: '欢迎，{name}',
+    role: '角色',
+    modules: '模块',
+    moduleCount: '{available} 个可用 · {soon} 个即将上线',
+    open: '打开',
+    comingSoon: '即将上线',
+  },
+  module: {
+    sample: { title: '样品申请', desc: '创建并跟踪纸样、SMV 与样品间的样品开发申请。' },
+    payment: { title: '付款申请', desc: '提交付款申请并跟踪会计与财务审核流程。' },
+    car: { title: '用车预约', desc: '为公务出行预约公司车辆与司机。' },
+    hr: { title: '人事申请', desc: '登记休假、加班及其他人事申请。' },
+  },
+  header: { newRequest: '新建申请' },
+};

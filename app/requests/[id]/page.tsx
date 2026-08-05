@@ -213,7 +213,7 @@ export default function RequestDetail() {
   if (!basicReq || !session) {
     return (
       <Layout title={t('detail.requestNotFound')} subtitle={t('common.subtitle')}>
-        <div className="px-2.5 py-6">
+        <div className="px-6 pt-4 pb-6">
           <p className="text-gray-600 mb-4">{t('detail.notFoundMsg')}</p>
           <Button type="primary" onClick={() => router.push('/')}>{t('detail.goBack')}</Button>
         </div>
@@ -860,7 +860,7 @@ export default function RequestDetail() {
 
   return (
     <Layout title={t('detail.requestDetails')} subtitle={t('common.subtitle')}>
-      <div className="px-2.5 py-6">
+      <div className="px-6 pt-4 pb-6">
         <div className="flex items-center justify-between mb-4">
           <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => router.push(backHref)}>{t('common.back')}</Button>
           {can(role, 'editBasic') && (

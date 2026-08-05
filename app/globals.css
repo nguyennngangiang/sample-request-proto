@@ -13,7 +13,8 @@ html {
 }
 
 body {
-  background: #f4f7f8;
+  /* khớp colorBgLayout trong components/AntdProvider.tsx */
+  background: #f8fafc;
   font-family: 'IBM Plex Sans', system-ui, sans-serif;
   color: #131a1f;
 }

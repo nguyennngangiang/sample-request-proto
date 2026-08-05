@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Card, Select } from 'antd';
+import { Button, Card, ConfigProvider, Select } from 'antd';
 import { ROLE_OPTIONS, type Role, type RoleOption } from '@/lib/domain/session';
 import { saveSession } from '@/lib/hooks/useSession';
 import { getPeoplePools, type PeoplePools } from '@/lib/api';
@@ -39,10 +39,14 @@ export default function LoginPage() {
   const enter = () => {
     if (!selected || !identity) return;
     saveSession({ role: selected.role, identity });
-    router.push('/dashboard');
+    router.push('/home');
   };
 
   return (
+    // Màn login giữ NGUYÊN xanh #1f8f63 như trước: theme app đã chuyển primary sang xanh dương
+    // (components/AntdProvider.tsx), nên phải ghi đè cục bộ ở đây, không thì nút "Vào" đổi màu.
+    // Đây là màn chrome-less, không có badge trạng thái nên xanh lá không gây nhầm với success.
+    <ConfigProvider theme={{ token: { colorPrimary: '#1f8f63' } }}>
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-7 p-10">
       <div className="text-center">
         <p className="text-xs font-semibold uppercase tracking-widest text-gray-600">{t('login.eyebrow')}</p>
@@ -84,5 +88,6 @@ export default function LoginPage() {
         </Button>
       </div>
     </div>
+    </ConfigProvider>
   );
 }

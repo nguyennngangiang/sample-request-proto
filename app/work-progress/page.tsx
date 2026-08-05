@@ -220,9 +220,8 @@ export default function WorkProgressPage() {
     <Layout
       title={t('workProgress.title')}
       subtitle={managerRoom ? t('workProgress.roomScope', { room: managerRoom }) : t('common.subtitle')}
-      showNewRequestButton={false}
     >
-      <div className="px-2.5 py-6">
+      <div className="px-6 pt-4 pb-6">
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <Radio.Group value={mode} onChange={(e) => setMode(e.target.value)} optionType="button" buttonStyle="solid">
             <Radio.Button value="hour">{t('workProgress.hour')}</Radio.Button>

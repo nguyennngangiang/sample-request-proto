@@ -25,7 +25,7 @@ export interface SampleRequest {
   // Chi phí request do MER nhập, tách 3 hạng mục (chuỗi vì form cho gõ dấu phân cách).
   // Cả 3 dùng CHUNG requestCurrency; tổng = printCost + fabricTrimCost + samplingCost.
   // Không bao giờ cộng gộp 2 loại tiền khác nhau — xem chart Cost ở dashboard.
-  printCost?: string;       // In / thêu / đục lỗ rập / chần bông.
+  printCost?: string;       // In / thêu / thùa / chần bông.
   fabricTrimCost?: string;  // Vải / phụ liệu.
   samplingCost?: string;    // May mẫu — CHỈ subcon (phòng mẫu tên bắt đầu bằng 'SUB').
   requestCurrency?: string; // Đơn vị tiền dùng cho cả 3 (KRW / VND / USD).

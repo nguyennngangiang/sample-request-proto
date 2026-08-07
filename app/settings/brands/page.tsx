@@ -10,8 +10,8 @@ import { saveFormOptions } from '@/lib/api';
 import { textSearch, sortText } from '@/components/tableFilters';
 import { useI18n } from '@/lib/i18n/context';
 
-// 'OTHER' và 'ODM' là cờ "nhập tên brand tự do" trong form tạo request → không cho đổi tên / xoá.
-const PROTECTED = ['OTHER', 'ODM'];
+// 'OTHER', 'ODM', 'YIC' là cờ "nhập tên brand tự do" trong form tạo request → không cho đổi tên / xoá.
+const PROTECTED = ['OTHER', 'ODM', 'YIC'];
 
 const darken = (hex: string) => {
   const n = parseInt(hex.replace('#', ''), 16);

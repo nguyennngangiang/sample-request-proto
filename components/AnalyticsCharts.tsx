@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Card, Empty, Select } from 'antd';
 import dayjs from 'dayjs';
 import {
@@ -19,7 +18,7 @@ import {
 import { Bar, Doughnut, Line, Pie } from 'react-chartjs-2';
 import type { ChartOptions, Plugin, ChartEvent, ActiveElement } from 'chart.js';
 import { SampleRequest } from '@/lib/domain/types';
-import { CHART_PALETTE, computeStatus, getStatusColor, STATUS_ORDER, totalCost } from '@/lib/domain/utils';
+import { CHART_PALETTE, computeStatus, getStatusColor, isSubconRoom, parseCost, STATUS_ORDER, totalCost } from '@/lib/domain/utils';
 import type { RequestStatus } from '@/lib/domain/types';
 import DrillDownModal, { qtyOf, type DrillState, type DrillDim } from '@/components/DrillDownModal';
 import { useI18n } from '@/lib/i18n/context';
@@ -153,6 +152,25 @@ const barOptions = (onClick?: ChartOptions<'bar'>['onClick']): ChartOptions<'bar
   },
 });
 
+/**
+ * Stacked bar ngang MỘT dòng — part-to-whole cho ít hạng mục (chi phí theo hạng mục).
+ * Không trục, không legend riêng: danh sách số tiền bên dưới vừa là legend vừa là chỗ
+ * đọc số chính xác (bắt buộc, vì nhãn trong phân khúc chỉ ghi dạng rút gọn 185M).
+ */
+const stackedShareOptions = (label: (i: number) => string): ChartOptions<'bar'> => ({
+  indexAxis: 'y',
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: { display: false },
+    tooltip: { ...tooltipStyle, callbacks: { title: () => '', label: (ctx) => label(ctx.datasetIndex) } },
+  },
+  scales: {
+    x: { stacked: true, beginAtZero: true, display: false },
+    y: { stacked: true, display: false },
+  },
+});
+
 // Pie — part-to-whole cho trạng thái (tỉ lệ request ở từng khâu).
 const pieOptions = (total: number): ChartOptions<'pie'> => ({
   responsive: true,
@@ -225,7 +243,6 @@ const ChartCard = ({
 
 const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range: DateRange }) => {
   const { t } = useI18n();
-  const router = useRouter();
   const [drill, setDrill] = useState<DrillState | null>(null);
 
   // Bộ lọc thời gian áp cho TẤT CẢ chart: lọc tập request theo khoảng ngày trước.
@@ -277,25 +294,55 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
   const [currency, setCurrency] = useState<string | null>(null);
   const activeCurrency = currency && currencies.some(([c]) => c === currency) ? currency : currencies[0]?.[0] ?? null;
   /**
-   * Tiền của TỪNG request, xếp hạng giảm dần (chỉ loại tiền đang chọn).
+   * Tiền gom theo BRAND, xếp hạng giảm dần (chỉ loại tiền đang chọn).
    * Nhiều hạng mục mà số nào cũng cần đọc chính xác (tiền) → bảng + bar nền,
    * không phải bar chart với nhãn rút gọn kiểu 216M.
    */
-  const costByRequest = useMemo(() => {
+  const costByBrand = useMemo(() => {
     if (!activeCurrency) return [];
-    return filtered
-      .filter((r) => (r.requestCurrency || '—') === activeCurrency && totalCost(r) > 0)
-      .map((r) => ({
-        id: r.id,
-        styleNo: r.styleNo || '—',
-        brand: r.brand,
-        buyerDate: r.buyerDate,
-        cost: totalCost(r),
-      }))
-      .sort((a, b) => b.cost - a.cost);
+    const agg = new Map<string, { cost: number; count: number }>();
+    for (const r of filtered) {
+      if ((r.requestCurrency || '—') !== activeCurrency) continue;
+      const c = totalCost(r);
+      if (c <= 0) continue;
+      const k = r.brand || '—';
+      const cur = agg.get(k) ?? { cost: 0, count: 0 };
+      agg.set(k, { cost: cur.cost + c, count: cur.count + 1 });
+    }
+    return [...agg.entries()]
+      .map(([brand, v]) => ({ brand, ...v }))
+      .sort((a, b) => b.cost - a.cost || a.brand.localeCompare(b.brand));
   }, [filtered, activeCurrency]);
-  // Bar dài nhất = request đắt nhất của loại tiền đang chọn.
-  const costMax = costByRequest[0]?.cost ?? 0;
+  // Bar dài nhất = brand tốn nhiều tiền nhất của loại tiền đang chọn.
+  const costMax = costByBrand[0]?.cost ?? 0;
+  // Meta của card đếm request đã gom vào, không phải số brand.
+  const costRequestCount = costByBrand.reduce((a, b) => a + b.count, 0);
+
+  /**
+   * Chi phí gom theo HẠNG MỤC (in/thêu · vải/phụ liệu · may mẫu) của loại tiền đang chọn.
+   * May mẫu chỉ tính cho phòng subcon — giống totalCost(), để 3 hạng mục cộng lại đúng
+   * bằng tổng của loại tiền đó ở ô số phía trên.
+   */
+  const costTypeSums = useMemo(() => {
+    const sums = { print: 0, fabricTrim: 0, sampling: 0 };
+    if (!activeCurrency) return sums;
+    for (const r of filtered) {
+      if ((r.requestCurrency || '—') !== activeCurrency) continue;
+      sums.print += parseCost(r.printCost);
+      sums.fabricTrim += parseCost(r.fabricTrimCost);
+      if (isSubconRoom(r.sampleRoom)) sums.sampling += parseCost(r.samplingCost);
+    }
+    return sums;
+  }, [filtered, activeCurrency]);
+  // Màu gắn với HẠNG MỤC (thứ tự cố định), không gắn với thứ hạng: bỏ bộ lọc làm mất
+  // một hạng mục thì các hạng mục còn lại vẫn giữ nguyên màu.
+  const costTypeRows = [
+    { key: 'print', label: t('home.costTypePrint'), color: CHART_PALETTE[0], value: costTypeSums.print },
+    { key: 'fabricTrim', label: t('home.costTypeFabricTrim'), color: CHART_PALETTE[1], value: costTypeSums.fabricTrim },
+    { key: 'sampling', label: t('home.costTypeSampling'), color: CHART_PALETTE[2], value: costTypeSums.sampling },
+  ].filter((row) => row.value > 0);
+  const costTypeTotal = costTypeRows.reduce((a, row) => a + row.value, 0);
+  const costTypeShare = (v: number) => (costTypeTotal ? Math.round((v / costTypeTotal) * 100) : 0);
 
   // Bấm vào một cột → mở bảng chi tiết (chỉ 3 chiều có liên quan style qty).
   const openDrill = (dim: DrillDim, labels: string[]) =>
@@ -423,14 +470,14 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
 
       </div>
 
-      {/* Hàng 3: chi phí (tách theo loại tiền) */}
-      <div className="grid grid-cols-1 gap-3">
+      {/* Hàng 3: chi phí (tách theo loại tiền) — theo brand · theo hạng mục */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {canViewCost && (
         <ChartCard
           title={t('home.byCost')}
           meta=""
           height={340}
-          hasData={costByRequest.length > 0}
+          hasData={costByBrand.length > 0}
           noDataText={t('home.noData')}
           action={
             currencies.length > 1 ? (
@@ -456,43 +503,111 @@ const AnalyticsCharts = ({ requests, range }: { requests: SampleRequest[]; range
             </div>
             <div className="flex items-baseline justify-between mb-1">
               <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">
-                {t('home.costByRequest', { currency: activeCurrency ?? '' })}
+                {t('home.costByBrand', { currency: activeCurrency ?? '' })}
               </p>
-              <p className="text-[11px] text-gray-400 tabular-nums">{reqs(costByRequest.length)}</p>
+              <p className="text-[11px] text-gray-400 tabular-nums">{reqs(costRequestCount)}</p>
             </div>
-            {/* Mỗi dòng một request: bar nền cho độ lớn, số tiền in đầy đủ để đọc
-                chính xác. Bấm dòng → mở chi tiết request. */}
+            {/* Mỗi dòng một brand: bar nền cho độ lớn, số tiền in đầy đủ để đọc
+                chính xác. Bấm dòng → mở bảng tổng hợp theo brand. */}
             <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-50">
-              {costByRequest.map((r) => (
-                <div
-                  key={r.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => router.push(`/requests/${r.id}`)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') router.push(`/requests/${r.id}`);
-                  }}
-                  className="grid grid-cols-[minmax(140px,1.1fr)_2fr_minmax(120px,auto)] items-center gap-3 py-1.5 px-1 cursor-pointer hover:bg-gray-50"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-900">{r.styleNo}</p>
-                    <p className="truncate text-[11px] text-gray-400">
-                      {r.brand}
-                      {r.buyerDate ? ` · ${dayjs(r.buyerDate).format('DD/MM/YYYY')}` : ''}
+              {costByBrand.map((b) => {
+                const open = () => { if (b.brand !== '—') setDrill({ dim: 'brand', value: b.brand }); };
+                return (
+                  <div
+                    key={b.brand}
+                    role="button"
+                    tabIndex={0}
+                    onClick={open}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') open(); }}
+                    className="grid grid-cols-[minmax(140px,1.1fr)_2fr_minmax(120px,auto)] items-center gap-3 py-1.5 px-1 cursor-pointer hover:bg-gray-50"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-gray-900">{b.brand}</p>
+                      <p className="truncate text-[11px] text-gray-400">{reqs(b.count)}</p>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-100">
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${costMax ? (b.cost / costMax) * 100 : 0}%`, background: ONE_HUE }}
+                      />
+                    </div>
+                    <p className="text-right text-sm font-semibold tabular-nums text-gray-900">
+                      {b.cost.toLocaleString()}
+                      <span className="ml-1.5 text-[11px] font-normal text-gray-400">{activeCurrency}</span>
                     </p>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-gray-100">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${costMax ? (r.cost / costMax) * 100 : 0}%`, background: ONE_HUE }}
-                    />
+                );
+              })}
+            </div>
+          </div>
+        </ChartCard>
+        )}
+
+        {canViewCost && (
+        <ChartCard
+          title={t('home.byCostType')}
+          meta={activeCurrency ?? ''}
+          height={340}
+          hasData={costTypeTotal > 0}
+          noDataText={t('home.noData')}
+        >
+          <div className="flex h-full flex-col">
+            <div className="flex items-baseline justify-between mb-1">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">
+                {t('home.costByType', { currency: activeCurrency ?? '' })}
+              </p>
+              <p className="text-[11px] text-gray-400 tabular-nums">{reqs(costRequestCount)}</p>
+            </div>
+            {/* Part-to-whole ít hạng mục → một stacked bar ngang. Nhãn trong phân khúc
+                là số rút gọn; số chính xác đọc ở danh sách bên dưới. */}
+            <div style={{ height: 64 }}>
+              <Bar
+                data={{
+                  labels: [''],
+                  datasets: costTypeRows.map((row) => ({
+                    label: row.label,
+                    data: [row.value],
+                    backgroundColor: row.color,
+                    // Viền màu nền = khe 2px tách các phân khúc.
+                    borderColor: '#fff',
+                    borderWidth: 2,
+                    borderRadius: 4,
+                    maxBarThickness: 24,
+                  })),
+                }}
+                options={stackedShareOptions((i) => {
+                  const row = costTypeRows[i];
+                  if (!row) return '';
+                  return `${row.label}: ${row.value.toLocaleString()} ${activeCurrency ?? ''} (${costTypeShare(row.value)}%)`;
+                })}
+                plugins={[valueLabels]}
+              />
+            </div>
+            {/* Danh sách vừa là legend (ô màu + tên) vừa là chỗ đọc số tiền chính xác. */}
+            <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-gray-50">
+              {costTypeRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="grid grid-cols-[1fr_44px_minmax(120px,auto)] items-center gap-3 py-1.5 px-1"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: row.color }} />
+                    <p className="truncate text-sm font-semibold text-gray-900">{row.label}</p>
                   </div>
+                  <p className="text-right text-[11px] text-gray-400 tabular-nums">{costTypeShare(row.value)}%</p>
                   <p className="text-right text-sm font-semibold tabular-nums text-gray-900">
-                    {r.cost.toLocaleString()}
+                    {row.value.toLocaleString()}
                     <span className="ml-1.5 text-[11px] font-normal text-gray-400">{activeCurrency}</span>
                   </p>
                 </div>
               ))}
+            </div>
+            <div className="mt-1 flex items-baseline justify-between border-t border-gray-100 pt-2">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-gray-400">{t('home.totalRow')}</p>
+              <p className="text-sm font-bold tabular-nums text-gray-900">
+                {costTypeTotal.toLocaleString()}
+                <span className="ml-1.5 text-[11px] font-normal text-gray-400">{activeCurrency}</span>
+              </p>
             </div>
           </div>
         </ChartCard>

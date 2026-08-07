@@ -5,7 +5,7 @@ import { BRAND_COLORS, DEFAULT_BRAND_COLOR } from '../domain/schedule';
 
 export const SAMPLE_ROOMS = ['YIC ONE', 'YIC HA NAM', 'YIC QUY NINH', 'LINH DAM', 'SUB Clotech', 'SUB Dai Hung Thinh', 'SUB HY2', 'SUB Ivory', 'SUB Seyang', 'SUB Tien Vinh', 'SUB Other'];
 
-export const BRANDS = ['AETHER', 'COTOPAXI', 'DESCENTE', 'FIGS', 'FILA CHINA', 'HUCKBERRY', 'KOLON CHINA', 'KOLON SPORT', 'OV', 'RIDESTORE', 'TOPO DESIGN', 'VUORI', 'BLACK DIAMOND', 'MADROCK', 'YIC', 'ODM', 'OTHER'];
+export const BRANDS = ['AETHER', 'COTOPAXI', 'DESCENTE', 'FIGS', 'FILA CHINA', 'HUCKBERRY', 'KOLON CHINA', 'KOLON SPORT', 'OV', 'RIDESTORE', 'TOPO DESIGN', 'VUORI', 'BLACK DIAMOND', 'MADROCK', 'YIC','YDF KOREA', 'ODM', 'OTHER'];
 
 // Palette dự phòng cho brand chưa có màu trong BRAND_COLORS. Gán theo index (không random)
 // để mỗi lần seed đều ra cùng một kết quả.

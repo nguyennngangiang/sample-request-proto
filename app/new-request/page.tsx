@@ -37,6 +37,14 @@ function Field({ label, required, hint, children }: { label: string; required?: 
   );
 }
 
+/**
+ * Brand chỉ là "cờ" chứ không phải tên brand thật: chọn xong phải nhập tên brand,
+ * và lưu vào record dưới dạng "<tên brand> <cờ>" (vd "Nike ODM", "Nike YIC").
+ * 'OTHER' cũng bắt nhập tên nhưng lưu đúng tên, không có hậu tố.
+ */
+const SUFFIX_BRANDS = ['ODM', 'YIC'];
+const suffixOf = (brandVal: string) => SUFFIX_BRANDS.find((s) => brandVal === s || brandVal.endsWith(` ${s}`));
+
 // Alphabetical, but keep given sentinel values pinned at the end.
 const alphaSentinelLast = (list: string[], last: string[] = []) => {
   const rest = list.filter((x) => !last.includes(x)).sort((a, b) => a.localeCompare(b));
@@ -129,11 +137,12 @@ function NewRequestForm() {
 
   const subCategoryOptions = SUB_CATEGORY_MAP[mainCategory] || [];
   const isOtherCategory = mainCategory === 'Others';
-  const isCustomBrandSelection = brand === 'OTHER' || brand === 'ODM' || (!!brand && !BRANDS.includes(brand));
-  // Brand lưu vào record: 'OTHER' lưu đúng tên đã nhập, 'ODM' lưu "<tên> ODM" để nhận ra hàng ODM.
+  const brandSuffix = SUFFIX_BRANDS.includes(brand) ? brand : undefined;
+  const isCustomBrandSelection = brand === 'OTHER' || !!brandSuffix || (!!brand && !BRANDS.includes(brand));
+  // Brand lưu vào record: 'OTHER' lưu đúng tên đã nhập, brand-cờ lưu "<tên> <cờ>".
   const customBrandName = customBrand.trim();
   const resolvedBrand = !isCustomBrandSelection ? brand
-    : brand === 'ODM' ? (customBrandName ? `${customBrandName} ODM` : 'ODM')
+    : brandSuffix ? (customBrandName ? `${customBrandName} ${brandSuffix}` : brandSuffix)
     : (customBrandName || brand);
 
   const seasonYear = season.replace(/\D/g, '').slice(0, 2);
@@ -187,11 +196,12 @@ function NewRequestForm() {
   const prefillFrom = (r: any) => {
     setGarmentType(r.garmentType || '');
     setRequestScope(r.requestScope || []);
-    // Record cũ lưu brand ODM dạng "<tên> ODM" → tách lại thành select 'ODM' + ô tên brand.
+    // Record lưu brand-cờ dạng "<tên> ODM" / "<tên> YIC" → tách lại thành select cờ + ô tên brand.
     const brandVal = r.brand || '';
-    if (/ ODM$/.test(brandVal)) {
-      setBrand('ODM');
-      setCustomBrand(brandVal.replace(/ ODM$/, ''));
+    const suffix = suffixOf(brandVal);
+    if (suffix) {
+      setBrand(suffix);
+      setCustomBrand(brandVal === suffix ? '' : brandVal.slice(0, -(suffix.length + 1)));
     } else {
       setBrand(brandVal);
       setCustomBrand(brandVal && !BRANDS.includes(brandVal) ? brandVal : '');
@@ -353,10 +363,10 @@ function NewRequestForm() {
             )}
             <Field label={t('newRequest.brand')} required>
               <Select showSearch value={brand || undefined} onChange={setBrand} placeholder={t('newRequest.phBrand')} style={INPUT_W}
-                options={alphaSentinelLast(BRANDS, ['OTHER', 'ODM']).map((b) => ({ label: b, value: b }))} />
+                options={alphaSentinelLast(BRANDS, [...SUFFIX_BRANDS, 'OTHER']).map((b) => ({ label: b, value: b }))} />
             </Field>
             {isCustomBrandSelection && (
-              <Field label={t('newRequest.brandName')} required hint={brand === 'ODM' ? t('newRequest.hintOdmBrand') : undefined}>
+              <Field label={t('newRequest.brandName')} required hint={brandSuffix ? t('newRequest.hintSuffixBrand', { suffix: brandSuffix }) : undefined}>
                 <Input value={customBrand} onChange={(e) => setCustomBrand(e.target.value)} placeholder={t('newRequest.phBrandName')} style={INPUT_W} />
               </Field>
             )}
